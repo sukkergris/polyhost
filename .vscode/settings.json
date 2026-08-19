@@ -35,6 +35,7 @@
         "shellcheck",
         "squidex",
         "sshtemplate",
+        "taskfile",
         "timonwong",
         "usernamehw",
         "wwwroot"

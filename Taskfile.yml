@@ -1,0 +1,12 @@
+version: '3'
+
+tasks:
+  default:
+    desc: List all available tasks
+    cmds:
+      - task --list-all
+
+includes:
+  startup:
+    taskfile: ./Taskfile.Startup.yml
+    dir: .

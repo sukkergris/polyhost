@@ -18,7 +18,8 @@ services:
     pull_policy: missing
     volumes:
       - ../../nginx/:/etc/nginx:ro
-      - ../../admin/:/usr/share/nginx/html
+      - ../../frontend/admin/:/usr/share/nginx/html/admin
+      - ../../frontend/marketing/:/usr/share/nginx/html/marketing
       - ../../letsencrypt_challenges/:/var/www/letsencrypt_challenges
     networks:
       internal:
