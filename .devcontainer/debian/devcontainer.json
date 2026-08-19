@@ -1,0 +1,48 @@
+{
+  "name": "polyhost-debian",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "dev",
+  "shutdownAction": "none",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+      "version": "latest",
+      "moby": false,
+      "enableNonRootChildContainerUsage": true
+    }
+  },
+  "remoteUser": "root",
+  "mounts": [
+    "source=${localEnv:HOME}/.ssh,target=/root/.sshtemplate,type=bind,readonly,consistency=cached",
+    "source=continue-${localWorkspaceFolderBasename},target=/.continue,type=volume"
+  ],
+  "postCreateCommand": "bash ${containerWorkspaceFolder}/.devcontainer/debian/post-container-install.sh",
+  "workspaceFolder": "/xyz",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "timonwong.shellcheck",
+        "mads-hartmann.bash-ide-vscode",
+        "huizhou.githd-bashbook",
+        "usernamehw.errorlens",
+        "redhat.vscode-yaml",
+        "ms-azuretools.vscode-docker",
+        "ahmadalli.vscode-nginx-conf",
+        "rogalmic.bash-debug",
+        "AndreasArvidsson.bashbook",
+        "streetsidesoftware.code-spell-checker",
+        "streetsidesoftware.code-spell-checker-danish",
+        "EditorConfig.EditorConfig",
+        "DavidAnson.vscode-markdownlint",
+        "task.vscode-task",
+        "AndenetAlexander.vim-cheatsheet",
+        "Anthropic.claude-code",
+        "IronGeek.vscode-env"
+      ],
+      "settings": {
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false,
+        "editor.tabSize": 2
+      }
+    }
+  }
+}

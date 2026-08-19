@@ -1,0 +1,104 @@
+name: polyhost-debian
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.debian
+    volumes:
+      - ../..:/xyz
+      - claude-polyhost:/root/.claude
+      - claude-json-polyhost:/root/.claude-json
+    command: sleep infinity
+    env_file: ".env"
+    networks:
+      - internal
+  nginx:
+    image: nginx:1.31.0-alpine-slim
+    pull_policy: missing
+    volumes:
+      - ../../nginx/:/etc/nginx:ro
+      - ../../admin/:/usr/share/nginx/html
+      - ../../letsencrypt_challenges/:/var/www/letsencrypt_challenges
+    networks:
+      internal:
+        aliases:
+          - polyhost.local
+          - www.polyhost.local
+          - squidex.polyhost.local
+          - www.squidex.polyhost.local
+    ports:
+      - "80:80"
+      - "443:443"
+    command: ["nginx", "-g", "daemon off;"]
+
+  mongo:
+    image: 'mongo:6'
+    pull_policy: missing
+    env_file:
+      - ../../env/mongo.env
+    volumes:
+      - polyhost-dev-mongo-data:/data/db
+    networks:
+      - internal
+    restart: unless-stopped
+  squidex:
+    image: 'squidex/squidex:7'
+    pull_policy: missing
+    ports:
+      - '8376:5000'
+    environment:
+      ASPNETCORE_URLS: http://+:5000
+    env_file:
+      - ../../env/squidex.env
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:5000/healthz']
+      start_period: 60s
+    depends_on:
+      - mongo
+    volumes:
+      - polyhost-dev-squidex-assets:/app/Assets
+    networks:
+      - internal
+    restart: unless-stopped
+
+  playwright:
+    build:
+      context: ../../docker
+      dockerfile: Dockerfile.playwright
+    profiles: [playwright]
+    volumes:
+      - ../..:/xyz
+    ports:
+      - "6080:6080"
+    networks:
+      - internal
+    working_dir: /xyz
+    command: sleep infinity
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      # 8025: Web-Ui for viewing mails
+      - 8025:8025
+      # 1025: SMTP-port (Where your app are sending mails to)
+      - 1025:1025
+    volumes:
+      - polyhost-dev-data:/data
+
+volumes:
+  polyhost-dev-data:
+    name: polyhost-dev-data
+  polyhost-dev-mongo-data:
+    name: polyhost-dev-mongo-data
+  polyhost-dev-squidex-assets:
+    name: polyhost-dev-squidex-assets
+  claude-polyhost:
+    name: claude-polyhost
+  claude-json-polyhost:
+    name: claude-json-polyhost
+
+networks:
+  internal:
+    driver: bridge
