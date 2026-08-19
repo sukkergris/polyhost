@@ -4,21 +4,34 @@ set -u
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=/dev/null
-. "$SCRIPT_DIR/../lib-bash/header.sh"
+source "$SCRIPT_DIR/../lib-bash/header.sh"
 
 load_module "env-substitution"
+load_module "add-domain-to-hosts"
+load_module "certs"
+load_module "os-detection"
 
-ENV_FILES="${PROJECT_ROOT}/env"
+if is_container_runtime; then
+  printf 'Refusing to run bootstrap inside container runtime.\n' >&2
+  exit 1
+fi
 
-process_templates "${PROJECT_ROOT}/nginx" "${ENV_FILES}"
+DOMAINS=(
+  "p-admin.local"
+  "www.p-admin.local"
+  "squidex.p-admin.local"
+  "www.squidex.p-admin.local"
+  "p-marketing.local"
+  "www.p-marketing.local"
+)
 
-cert_dir="$PROJECT_ROOT"/nginx/ssl
+cert_dir="$PROJECT_ROOT/nginx/ssl"
+mkdir -p "$cert_dir"
 
-create_dummy_cert "${cert_dir}"
-create_selfsigned_cert "$DOMAIN" "356" "${cert_dir}"
+for domain in "${DOMAINS[@]}"; do
+  create_selfsigned_cert "$domain" "356" "$cert_dir"
+  trust_dev_cert "$cert_dir/$domain.crt" "$domain"
+  hostsfile::add_domain_to_hosts "$domain" "127.0.0.1"
+done
 
-trust_dev_cert "$PROJECT_ROOT/nginx/ssl/$DOMAIN.crt" "$DOMAIN"
-
-# shellcheck source=/dev/null
-# shellcheck disable=SC2153
-. "${SCRIPTS_DIR}/add-to-hosts.sh"
+process_templates "$PROJECT_ROOT/nginx" "$PROJECT_ROOT/env"

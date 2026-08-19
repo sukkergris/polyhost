@@ -24,10 +24,12 @@ services:
     networks:
       internal:
         aliases:
-          - polyhost.local
-          - www.polyhost.local
-          - squidex.polyhost.local
-          - www.squidex.polyhost.local
+          - p-admin.local
+          - www.p-admin.local
+          - p-marketing.local
+          - www.p-marketing.local
+          - squidex.p-admin.local
+          - www.squidex.p-admin.local
     ports:
       - "80:80"
       - "443:443"
