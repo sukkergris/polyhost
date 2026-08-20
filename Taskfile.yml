@@ -10,3 +10,6 @@ includes:
   startup:
     taskfile: ./Taskfile.Startup.yml
     dir: .
+  format:
+    taskfile: ./Taskfile.Format.yml
+    dir: ./backend

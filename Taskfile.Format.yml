@@ -1,0 +1,17 @@
+version: '3'
+
+tasks:
+  dotnet:
+    desc: Format the .NET backend
+    cmds:
+      - csharpier .
+      - dotnet format backend.slnx --verbosity minimal
+  frontend:
+    desc: Format Lit + Web Components using Prettier + ESLint
+    dir: frontend
+    cmds:
+      # 1) Prettier (layout)
+      - npx prettier --write .
+
+      # 2) ESLint (regler)
+      - npx eslint . --fix
