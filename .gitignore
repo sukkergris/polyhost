@@ -279,8 +279,6 @@ __pycache__/
 # Logfiles during development
 **/logfiles/
 
-test/web-api-logfiles/
-
 
 # Elm specific
 # elm-package generated files
@@ -294,7 +292,6 @@ tests/elm-stuff/
 # elm-watch generated files
 elm-watch-elm.js
 elm-watch-*.js
-yarp-logfiles/
 
 # CLAUDE
 CLAUDE.local.md

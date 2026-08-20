@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -u
 
+# Backs up the Mongo event store and Squidex assets for a *production*
+# deployment of this stack. Assumes a `docker compose -p polyhost up` run
+# from a production docker-compose.yml (not included in this template —
+# only the devcontainer compose file exists so far) whose network and
+# volumes follow the `<project>_<name>` / `<project>-<name>` naming below.
+# Adjust NETWORK/volume names to match whatever compose project name and
+# volume names your actual deployment uses.
+
 source "$(dirname -- "${BASH_SOURCE[0]}")/../lib-bash/header.sh"
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/polyhost}"

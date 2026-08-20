@@ -19,7 +19,6 @@
       "fullchain",
       "githd",
       "github",
-      "gtag",
       "hostsfile",
       "huizhou",
       "INITDB",
@@ -36,7 +35,6 @@
       "openssl",
       "podman",
       "porscannere",
-      "prerender",
       "privkey",
       "realip",
       "rogalmic",
@@ -48,7 +46,6 @@
       "taskfile",
       "timonwong",
       "usernamehw",
-      "wwwroot",
-      "yarp"
+      "wwwroot"
     ]
 }

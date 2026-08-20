@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -u
 
+# Sanity-checks a *production* docker-compose.yml before deploying it —
+# this template doesn't ship one yet (only .devcontainer/debian/docker-compose.yml
+# exists, for local dev). Create your own production docker-compose.yml at
+# the repo root (and any env files it needs) before running this.
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-COMPOSE=(docker compose --env-file env/nginx.env --env-file env/letsencrypt.env --env-file env/webapi.env -f docker-compose.yml -p polyhost)
+COMPOSE=(docker compose --env-file env/nginx.env --env-file env/letsencrypt.env -f docker-compose.yml -p polyhost)
 
 read_env_value() {
   local file="$1"

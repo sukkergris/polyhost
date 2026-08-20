@@ -65,25 +65,49 @@ placeholders are for local dev only** — never reuse them for anything
 real, and treat any non-dev env file as a secret that must not be
 committed.
 
+## Extending this template
+
+This template deliberately stops at infrastructure — nginx, Mongo, Squidex,
+TLS, dev domains — and doesn't ship a real API or frontend framework, so
+you're not stuck ripping out someone else's stack choice. To add your own:
+
+- **Frontend**: point nginx at your build output. `frontend/admin` and
+  `frontend/marketing` are bind-mounted into the nginx container as static
+  content (see [.devcontainer/debian/docker-compose.yml](.devcontainer/debian/docker-compose.yml));
+  drop your build output there, or change the mount to your build directory.
+- **Backend/API**: add your service to `docker-compose.yml`, then give it a
+  route in [nginx/conf.d/10-p-admin.local.conf](nginx/conf.d/10-p-admin.local.conf) —
+  there's a commented-out example location block showing the pattern already
+  used for proxying to Squidex, plus a rate-limit zone in
+  [nginx/includes/rate-limiting.conf](nginx/includes/rate-limiting.conf) ready to
+  attach to it.
+- **Marketing site routing**: note that unlike `p-admin.local`, there's no
+  `nginx/conf.d/*.conf` server block for `p-marketing.local` yet — only the
+  compose bind-mount exists. Add one following the same pattern as
+  [10-p-admin.local.conf](nginx/conf.d/10-p-admin.local.conf) when you're
+  ready to serve it.
+
 ## Known gaps / in-progress state
 
 This repo is under active development and not internally consistent yet:
 
 - `frontend/admin` and `frontend/marketing` are placeholder pages with no
-  build tooling.
+  build tooling, and only `frontend/admin` has nginx routing so far (see
+  above).
 - `docs/`, `letsencrypt_challenges/` (root-level) are empty scaffold
   directories.
-- A handful of scripts under [scripts/](scripts/) — notably
-  [backup.sh](scripts/backup.sh), [preflight-dood.sh](scripts/preflight-dood.sh),
-  [env-init.sh](scripts/env-init.sh), and [merge-env.sh](scripts/merge-env.sh) —
-  appear to be carried over from another project's setup and still reference
-  things that don't exist in this repo: a root-level `docker-compose.yml`,
-  `env/webapi.env`, `env/yarp.env`, `env/prerender.env`, and app-specific env
-  vars (mailer notifications, a Turnstile secret, a Squidex sitemap client)
-  that don't correspond to any service polyhost actually runs. Docker
-  network/volume/project names in these scripts have been renamed to
-  `polyhost-*`, but the scripts themselves still need trimming down to what
-  this template actually uses (mongo, squidex, nginx) before relying on them.
+- [scripts/backup.sh](scripts/backup.sh) and
+  [scripts/preflight-dood.sh](scripts/preflight-dood.sh) are written for a
+  *production* deployment — a `docker-compose.yml` at the repo root — that
+  this template doesn't ship yet (only the devcontainer compose file
+  exists). Both scripts now say so at the top; create that production
+  compose file (and adjust the network/volume names they reference) before
+  relying on them.
+- `nginx/includes/good-guys.conf` / `bad-guys.conf` and
+  `nginx/includes/rate-limiting.conf` assume no CDN sits in front of nginx
+  (they key off `$remote_addr`/`$binary_remote_addr`). If you do put a CDN
+  or another reverse proxy in front, point these at whatever real-IP header
+  it sets instead.
 - No test suite, no license file, and no CI configured yet.
 
 Treat [CLAUDE.md](CLAUDE.md) as the fuller architectural notes for AI
