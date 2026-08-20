@@ -26,53 +26,49 @@ create_dummy_cert() {
     -subj "/CN=_"
 }
 
-# ------------------------------------------------------------------
-# create_selfsigned_cert CERT_NAME [DAYS] [CERT_DIR]
-#
-# Generates a real self-signed cert using the reg.cnf template (with SANs).
-# LESSON: local variables keep the function's state private. Without local,
-# cert_name/days/cert_dir would leak into the caller's environment.
-# LESSON: cnf_file="$(generate_reg_cnf ...)" — one function calls another
-# and captures its stdout. This is how you compose bash functions.
-# ------------------------------------------------------------------
 create_selfsigned_cert() {
-  local cert_name="$1"
+  local cert_name="${1:?cert_name is required}"
   local days="${2}"
-  local cert_dir="${3}"
-  local cnf_file="${4:-req.cnf}"
+  local cert_dir="${3:?cert_dir is required}"
+  local cnf_file="${4:?cnf_file is required}"
 
-  if [[ -z "$cert_name" ]]; then
-    printf 'DOMAIN/cert name is empty. Set DOMAIN in env/nginx.env before generating certificates.\n' >&2
-    return 1
-  fi
-
-  openssl genrsa -out "$cert_dir/$cert_name.key" 2048
+  openssl genrsa -out "${cert_dir}/$cert_name.key" 2048
 
   openssl req -x509 -new \
     -key "$cert_dir/$cert_name.key" \
     -sha256 -days "$days" \
     -out "$cert_dir/$cert_name.crt" \
-    -config "$cnf_file" \
+    -config "${cnf_file}" \
     -extensions v3_req
 
   chmod 644 "$cert_dir/$cert_name.crt" "$cert_dir/$cert_name.key"
 }
 
 create_selfsigned_cert_letsencrypt_like() {
-  local dist_dir="$1"
-  local cnf_file="${2:-req.cnf}"
-  local days="${3:-3650}"
+  local cert_name="${1:?cert_name is required}"
+  local days="${2:?days is required}"
+  local cert_dir="${3:?cert_dir is required}"
+  local cnf_file="${4:?cnf_file is required}"
 
-  openssl genrsa -out "${dist_dir}/privkey.pem" 2048
+  create_selfsigned_cert \
+    "$cert_name" \
+    "$days" \
+    "$cert_dir" \
+    "$cnf_file" || return 1
 
-  openssl req -x509 -new \
-    -key "${dist_dir}/privkey.pem" \
-    -sha256 -days "${days}" \
-    -out "${dist_dir}/fullchain.pem" \
-    -config "${dist_dir}/${cnf_file}" \
-    -extensions v3_req
+  cp "${cert_dir}/${cert_name}.key" \
+    "${cert_dir}/privkey.pem" || return 1
 
-  chmod 644 "${dist_dir}"/privkey.pem "${dist_dir}"/fullchain.pem
+  cp "${cert_dir}/${cert_name}.crt" \
+    "${cert_dir}/cert.pem" || return 1
+
+  cp "${cert_dir}/${cert_name}.crt" \
+    "${cert_dir}/fullchain.pem" || return 1
+
+  chmod 600 "${cert_dir}/privkey.pem"
+  chmod 644 \
+    "${cert_dir}/cert.pem" \
+    "${cert_dir}/fullchain.pem"
 }
 # ------------------------------------------------------------------
 # trust_dev_cert CERT_FILE DOMAIN

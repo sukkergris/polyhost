@@ -23,7 +23,9 @@ detect_arch() {
 
     uname -m
 }
-
+is_docker() {
+    [[ -f "/.dockerenv" ]] || grep -q 'docker\|containerd' /proc/1/cgroup 2>/dev/null
+}
 is_wsl() {
     if [[ -n "${OS_DETECTION_PROC_VERSION:-}" ]]; then
         [[ "${OS_DETECTION_PROC_VERSION}" =~ [Mm]icrosoft ]]

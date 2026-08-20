@@ -18,19 +18,27 @@ fi
 
 DOMAINS=(
   "p-admin.local"
+  "p-marketing.local"
+)
+SUB_DOMAINS=(
   "www.p-admin.local"
   "squidex.p-admin.local"
   "www.squidex.p-admin.local"
-  "p-marketing.local"
   "www.p-marketing.local"
 )
 
-cert_dir="$PROJECT_ROOT/nginx/ssl"
-mkdir -p "$cert_dir"
+create_dummy_cert
+
+cert_dir="${PROJECT_ROOT}/development/letsencrypt/live"
 
 for domain in "${DOMAINS[@]}"; do
-  create_selfsigned_cert "$domain" "356" "$cert_dir"
-  trust_dev_cert "$cert_dir/$domain.crt" "$domain"
+  work_dir="${cert_dir}/${domain}"
+  create_selfsigned_cert_letsencrypt_like "$domain" "356" "${work_dir}" "${work_dir}/req.cnf"
+  trust_dev_cert "$work_dir/$domain.crt" "$domain"
+  hostsfile::add_domain_to_hosts "$domain" "127.0.0.1"
+done
+
+for domain in "${SUB_DOMAINS[@]}"; do
   hostsfile::add_domain_to_hosts "$domain" "127.0.0.1"
 done
 
