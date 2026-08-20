@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-This repo is a working devcontainer + docker-compose scaffold, not an early empty stub anymore: git history exists, `README.md` and a `Taskfile.yml` exist, `nginx/`, `lib-bash/`, and `scripts/` are populated. What's still missing: no package.json/frontend build tooling, no test suite, no LICENSE file, no CI, and no production `docker-compose.yml` (only the devcontainer one exists — see "Production/self-hosting scripts" below). Update this file as that changes.
+This repo is a working devcontainer + docker-compose scaffold, not an early empty stub anymore: git history exists, `README.md`, a `Taskfile.yml`, and a `LICENSE` (0BSD) exist, `nginx/`, `lib-bash/`, and `scripts/` are populated. What's still missing: no package.json/frontend build tooling, no test suite, no CI, and no production `docker-compose.yml` (only the devcontainer one exists — see "Production/self-hosting scripts" below). Update this file as that changes.
 
 `polyhost` is deliberately an **infrastructure-only open-source template** — nginx, Mongo, Squidex, TLS, dev domains — and intentionally does *not* ship a real backend API or a frontend framework, so adopters aren't stuck ripping out someone else's stack choice. See [README.md](README.md)'s "Extending this template" section for the intended extension points (adding a backend service + nginx route, wiring up a real frontend build). Do not reintroduce app-specific business logic (analytics IDs, a specific site's content schema, a specific backend framework) into this repo — a past cleanup pass (see below) deliberately removed exactly that kind of thing.
 
@@ -57,6 +57,6 @@ A `root-marker` file at the repo root exists so scripts can walk upward from any
 - `.prettierrc` — 2-space indent, single quotes, semicolons, ES5 trailing commas.
 - `.gitattributes` — normalizes line endings to LF generally, forces LF specifically for `*.sh`, and forces CRLF for `*.sln`/`*.bat`/`*.cmd`/`*.ics` (some rules, like `*.cs`/`*.elm`, are inherited from a shared template and don't yet apply to any file in this repo).
 - `env/mongo.env` / `env/squidex.env` — dev-only credentials (e.g. `IDENTITY__ADMINPASSWORD=Admin1234!`). These are placeholders for local dev; do not reuse them for anything real, and treat any future non-dev env files as secrets that must not be committed.
-- No `LICENSE` file yet — see README's License section. Don't assume this is freely reusable until one is added.
+- Licensed under [0BSD](LICENSE) — the least restrictive OSI-approved license (no attribution/notice-preservation requirement). Copyright holder is currently the repo's git author (Theodor Heiselberg); update the `LICENSE` file if that should instead be an employer or organization.
 
 For the full list of known gaps/rough edges (broken scripts, missing nginx routes, etc.), see README.md's "Known gaps / in-progress state" rather than duplicating that list here — keep it in one place and update it as things get fixed.

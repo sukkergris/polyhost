@@ -120,7 +120,7 @@ This repo is under active development and not internally consistent yet:
   (they key off `$remote_addr`/`$binary_remote_addr`). If you do put a CDN
   or another reverse proxy in front, point these at whatever real-IP header
   it sets instead.
-- No test suite, no license file, and no CI configured yet.
+- No test suite and no CI configured yet.
 
 Treat [CLAUDE.md](CLAUDE.md) as the fuller architectural notes for AI
 coding assistants working in this repo; update both files as real code
@@ -140,6 +140,7 @@ lands.
 
 ## License
 
-No license has been chosen yet. Until one is added, treat this repository
-as "all rights reserved" rather than freely reusable — add a `LICENSE`
-file before relying on it as open source.
+[BSD Zero Clause License](LICENSE) (0BSD) — the least restrictive OSI-approved
+license: do anything with this code, including in proprietary projects,
+with no attribution or notice-preservation requirement. Chosen deliberately
+for a template meant to be forked and adapted with no strings attached.
