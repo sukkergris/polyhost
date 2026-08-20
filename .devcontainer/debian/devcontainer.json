@@ -36,7 +36,8 @@
         "task.vscode-task",
         "AndenetAlexander.vim-cheatsheet",
         "Anthropic.claude-code",
-        "IronGeek.vscode-env"
+        "IronGeek.vscode-env",
+        "ms-dotnettools.csdevkit"
       ],
       "settings": {
         "editor.insertSpaces": true,

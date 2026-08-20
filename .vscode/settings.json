@@ -39,6 +39,7 @@
       "realip",
       "rogalmic",
       "selfsigned",
+      "Serilog",
       "shellcheck",
       "squidex",
       "sshtemplate",
