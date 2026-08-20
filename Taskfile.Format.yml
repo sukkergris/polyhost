@@ -4,7 +4,7 @@ tasks:
   dotnet:
     desc: Format the .NET backend
     cmds:
-      - csharpier .
+      - csharpier format .
       - dotnet format backend.slnx --verbosity minimal
   frontend:
     desc: Format Lit + Web Components using Prettier + ESLint
