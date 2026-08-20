@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile.debian
     volumes:
-      - ../..:/xyz
+      - ../..:/xyz:cached
       - claude-polyhost:/root/.claude
       - claude-json-polyhost:/root/.claude-json
     command: sleep infinity
@@ -20,7 +20,8 @@ services:
       - ../../nginx/:/etc/nginx:ro
       - ../../frontend/admin/:/usr/share/nginx/html/admin
       - ../../frontend/marketing/:/usr/share/nginx/html/marketing
-      - ../../letsencrypt_challenges/:/var/www/letsencrypt_challenges
+      - ../../development/letsencrypt_challenges/:/var/www/letsencrypt_challenges
+      - ../../development/letsencrypt/:/etc/letsencrypt:ro
     networks:
       internal:
         aliases:
