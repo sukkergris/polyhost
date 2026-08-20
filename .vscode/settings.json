@@ -32,6 +32,7 @@
       "MONGODB",
       "newkey",
       "nginx",
+      "nodelay",
       "openssl",
       "podman",
       "porscannere",
