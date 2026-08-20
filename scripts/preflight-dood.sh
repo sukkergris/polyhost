@@ -4,7 +4,7 @@ set -u
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-COMPOSE=(docker compose --env-file env/nginx.env --env-file env/letsencrypt.env --env-file env/webapi.env -f docker-compose.yml -p ktk-server)
+COMPOSE=(docker compose --env-file env/nginx.env --env-file env/letsencrypt.env --env-file env/webapi.env -f docker-compose.yml -p polyhost)
 
 read_env_value() {
   local file="$1"

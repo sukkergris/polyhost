@@ -1,0 +1,109 @@
+# polyhost
+
+`polyhost` is a self-hosting template: nginx reverse-proxying to a
+[Squidex](https://squidex.io/) headless CMS (backed by MongoDB), plus
+separate admin and marketing frontends, all served from local domains via
+a devcontainer-based dev environment.
+
+This is an early-stage, open-source **template/scaffold**, not a finished
+product. It's meant to be forked and adapted, not run as-is in production.
+
+## Architecture
+
+| Service | Role |
+|---|---|
+| **nginx** | Reverse proxy and static file server. Serves `frontend/admin` and `frontend/marketing`, terminates TLS, and proxies to Squidex. Config lives in [nginx/](nginx/), mounted read-only into the container. |
+| **mongo** (`mongo:6`) | Event store + data store for Squidex. Configured via [env/mongo.env](env/mongo.env). |
+| **squidex** (`squidex/squidex:7`) | Headless CMS admin/API, exposed on host port `8376`. Configured via [env/squidex.env](env/squidex.env). Depends on `mongo`. |
+| **mailpit** | Local SMTP catcher for dev. Web UI on `:8125`, SMTP on `:1025`. |
+| **playwright** | Build-only service behind the `playwright` compose profile, for future browser test automation. |
+| **frontend/admin**, **frontend/marketing** | Two separate frontend apps. Currently placeholder `index.html` files — no framework wired up yet. |
+| **lib-bash/** | Shared bash function library (one function per file, loaded via [lib-bash/header.sh](lib-bash/header.sh) / [lib-bash/module-loader.sh](lib-bash/module-loader.sh)). |
+
+Dev-only domains used by the stack: `p-admin.local`, `www.p-admin.local`,
+`squidex.p-admin.local`, `www.squidex.p-admin.local`, `p-marketing.local`,
+`www.p-marketing.local`.
+
+## Getting started
+
+This project is meant to be opened in the devcontainer defined under
+[.devcontainer/debian/](.devcontainer/debian/) (compose project name
+`polyhost-debian`). It builds `FROM polyhost-devcontainer:debian-local` —
+a base image built *outside* this repo (see
+[Dockerfile.debian](.devcontainer/debian/Dockerfile.debian)) — and mounts
+the repo at `/xyz`.
+
+Once inside the devcontainer:
+
+```sh
+task            # list available tasks
+task startup:one  # generate dev TLS certs, hosts entries, and render nginx config from templates
+```
+
+`task startup:one` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh),
+which:
+- generates self-signed, Let's-Encrypt-shaped dev certificates under
+  `development/letsencrypt/live/`,
+- adds the dev domains to your hosts file,
+- renders nginx config templates from [env/](env/) values.
+
+Then bring up the stack with `docker compose` using
+[.devcontainer/debian/docker-compose.yml](.devcontainer/debian/docker-compose.yml).
+
+### root-marker
+
+A [root-marker](root-marker) file at the repo root lets scripts walk
+upward from any subdirectory to find the canonical project root. Don't
+remove or rename it without updating the scripts that depend on it.
+
+## Configuration
+
+Environment files live under [env/](env/) (git-ignored except for
+placeholders like `mongo.env` and `squidex.env`, which ship with dev-only
+credentials such as `IDENTITY__ADMINPASSWORD=Admin1234!`). **These
+placeholders are for local dev only** — never reuse them for anything
+real, and treat any non-dev env file as a secret that must not be
+committed.
+
+## Known gaps / in-progress state
+
+This repo is under active development and not internally consistent yet:
+
+- `frontend/admin` and `frontend/marketing` are placeholder pages with no
+  build tooling.
+- `docs/`, `letsencrypt_challenges/` (root-level) are empty scaffold
+  directories.
+- A handful of scripts under [scripts/](scripts/) — notably
+  [backup.sh](scripts/backup.sh), [preflight-dood.sh](scripts/preflight-dood.sh),
+  [env-init.sh](scripts/env-init.sh), and [merge-env.sh](scripts/merge-env.sh) —
+  appear to be carried over from another project's setup and still reference
+  things that don't exist in this repo: a root-level `docker-compose.yml`,
+  `env/webapi.env`, `env/yarp.env`, `env/prerender.env`, and app-specific env
+  vars (mailer notifications, a Turnstile secret, a Squidex sitemap client)
+  that don't correspond to any service polyhost actually runs. Docker
+  network/volume/project names in these scripts have been renamed to
+  `polyhost-*`, but the scripts themselves still need trimming down to what
+  this template actually uses (mongo, squidex, nginx) before relying on them.
+- No test suite, no license file, and no CI configured yet.
+
+Treat [CLAUDE.md](CLAUDE.md) as the fuller architectural notes for AI
+coding assistants working in this repo; update both files as real code
+lands.
+
+## Conventions
+
+- **Bash** is the primary scripting language ([lib-bash/](lib-bash/),
+  [scripts/](scripts/)); one function per file, loaded through a shared
+  `header.sh`.
+- `.editorconfig`: UTF-8, LF, 2-space indent, trailing whitespace trimmed
+  (except `.md`, where trailing spaces are meaningful line breaks).
+- `.prettierrc`: 2-space indent, single quotes, semicolons, ES5 trailing
+  commas.
+- `.gitattributes`: LF line endings generally (forced for `*.sh`), CRLF
+  forced for `*.sln`/`*.bat`/`*.cmd`/`*.ics`.
+
+## License
+
+No license has been chosen yet. Until one is added, treat this repository
+as "all rights reserved" rather than freely reusable — add a `LICENSE`
+file before relying on it as open source.

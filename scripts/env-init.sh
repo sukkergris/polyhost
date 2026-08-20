@@ -44,8 +44,8 @@ if [[ ! -f "${BACKUP_ENV}" ]]; then
     cat > "${BACKUP_ENV}" <<EOF
 # Squidex backup/sync client settings
 SQ_URL=http://squidex:5000
-SQ_APP=kort-til-kort
-SQ_CLIENT_ID=kort-til-kort:development
+SQ_APP=polyhost
+SQ_CLIENT_ID=polyhost:development
 SQ_CLIENT_SECRET=
 
 # Optional output location override
@@ -76,9 +76,9 @@ NotifyStaffThatNewStudentJustEnrolled__From=
 Turnstile__SecretKey=
 
 # -- Squidex Sitemap Client (OAuth2 + GraphQL) --
-SquidexSitemap__GraphQlUrl=http://squidex:5000/api/content/kort-til-kort/graphql
+SquidexSitemap__GraphQlUrl=http://squidex:5000/api/content/polyhost/graphql
 SquidexSitemap__IdentityServerUrl=http://squidex:5000/identity-server/connect/token
-SquidexSitemap__ClientId=kort-til-kort:development
+SquidexSitemap__ClientId=polyhost:development
 SquidexSitemap__ClientSecret=
 
 # Optional host-side runtime overrides used by compose
@@ -147,7 +147,7 @@ PRERENDER_ENV="${ENV_DIR}/prerender.env"
 if [[ ! -f "${PRERENDER_ENV}" ]]; then
     cat > "${PRERENDER_ENV}" <<EOF
 PRERENDER_INTERNAL_URL=http://nginx:8888
-PRERENDER_PUBLIC_HOST=korttilkort.dk
+PRERENDER_PUBLIC_HOST=polyhost.local
 PRERENDER_CONCURRENCY=3
 PRERENDER_TIMEOUT=30000
 EOF

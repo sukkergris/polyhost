@@ -18,7 +18,7 @@ This repo is an early-stage scaffold, not a working application yet. There is no
 - **mailpit** — local SMTP catcher for dev; web UI on `:8025`, SMTP on `:1025`.
 - **playwright** — build-only service behind the `playwright` compose profile, for browser test automation once tests exist.
 - **frontend/admin**, **frontend/marketing** — two separate frontend apps (both currently empty scaffolds).
-- **lib-bash/** — intended home for a shared bash function library, following the same one-function-per-file / `header.sh` loader pattern used in the sibling `korttilkort.dk/ktk-server` repo (see the workspace-level `CLAUDE.md`). Currently empty.
+- **lib-bash/** — intended home for a shared bash function library, following the same one-function-per-file / `header.sh` loader pattern used in a sibling repo (see the workspace-level `CLAUDE.md`). Currently empty.
 
 ## `root-marker`
 

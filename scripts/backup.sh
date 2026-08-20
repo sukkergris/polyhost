@@ -3,16 +3,16 @@ set -u
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/../lib-bash/header.sh"
 
-BACKUP_DIR="${BACKUP_DIR:-/var/backups/ktk}"
-COMPOSE_PROJECT="ktk-server"
-NETWORK="${COMPOSE_PROJECT}_ktk-network"
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/polyhost}"
+COMPOSE_PROJECT="polyhost"
+NETWORK="${COMPOSE_PROJECT}_polyhost-network"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 BACKUP_PATH="${BACKUP_DIR}/${TIMESTAMP}"
 
 log_info "Backup startet: ${BACKUP_PATH}"
 mkdir -p "${BACKUP_PATH}/mongo"
 
-log_info "Tager backup af MongoDB (ktk-mongo_data)..."
+log_info "Tager backup af MongoDB (polyhost-mongo_data)..."
 docker run --rm \
   --network "${NETWORK}" \
   -v "${BACKUP_PATH}/mongo:/backup" \
@@ -20,9 +20,9 @@ docker run --rm \
   mongodump --host mongo --out /backup
 log_ok "MongoDB backup gemt: ${BACKUP_PATH}/mongo"
 
-log_info "Tager backup af Squidex assets (ktk-squidex_assets)..."
+log_info "Tager backup af Squidex assets (polyhost-squidex_assets)..."
 docker run --rm \
-  -v ktk-squidex_assets:/data:ro \
+  -v polyhost-squidex_assets:/data:ro \
   -v "${BACKUP_PATH}:/backup" \
   alpine \
   tar -czf /backup/squidex-assets.tar.gz -C /data .

@@ -6,7 +6,7 @@ set -u
 # Kræver: SQ_URL, SQ_APP, SQ_CLIENT_ID, SQ_CLIENT_SECRET (fra container env)
 
 dotnet tool run sq -- config add "$SQ_APP" "$SQ_CLIENT_ID" "$SQ_CLIENT_SECRET" --url "$SQ_URL" --use >/dev/null
-dotnet tool run sq -- sync in -t schemas /ktk-config
+dotnet tool run sq -- sync in -t schemas /polyhost-config
 
 SQ_TOKEN=$(curl -sf -X POST "$SQ_URL/identity-server/connect/token" \
   -H "Content-Type: application/x-www-form-urlencoded" \
@@ -23,15 +23,15 @@ if [ -z "$CURRENT_ID" ] || [ "$CURRENT_ID" = "null" ]; then
 fi
 
 TMP_DIR=$(mktemp -d)
-mkdir -p "$TMP_DIR/ktk-config/contents/versioning" "$TMP_DIR/ktk-config/contents/release-notes"
-cp /ktk-config/contents/versioning/singleton.json "$TMP_DIR/ktk-config/contents/versioning/singleton.json"
-cp /ktk-config/contents/release-notes/items.json "$TMP_DIR/ktk-config/contents/release-notes/items.json"
+mkdir -p "$TMP_DIR/polyhost-config/contents/versioning" "$TMP_DIR/polyhost-config/contents/release-notes"
+cp /polyhost-config/contents/versioning/singleton.json "$TMP_DIR/polyhost-config/contents/versioning/singleton.json"
+cp /polyhost-config/contents/release-notes/items.json "$TMP_DIR/polyhost-config/contents/release-notes/items.json"
 
 jq --arg id "$CURRENT_ID" ".id = \$id" \
-  "$TMP_DIR/ktk-config/contents/versioning/singleton.json" > "$TMP_DIR/singleton.json"
-mv "$TMP_DIR/singleton.json" "$TMP_DIR/ktk-config/contents/versioning/singleton.json"
+  "$TMP_DIR/polyhost-config/contents/versioning/singleton.json" > "$TMP_DIR/singleton.json"
+mv "$TMP_DIR/singleton.json" "$TMP_DIR/polyhost-config/contents/versioning/singleton.json"
 
-KTK_CONFIG_DIR="$TMP_DIR/ktk-config" \
+POLYHOST_CONFIG_DIR="$TMP_DIR/polyhost-config" \
 SQ_URL="$SQ_URL" SQ_APP="$SQ_APP" \
 SQ_CLIENT_ID="$SQ_CLIENT_ID" SQ_CLIENT_SECRET="$SQ_CLIENT_SECRET" \
 bash /sync-versioning-content.sh --in
