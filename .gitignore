@@ -278,7 +278,7 @@ __pycache__/
 
 # Logfiles during development
 **/logfiles/
-.env
+
 test/web-api-logfiles/
 
 
@@ -311,8 +311,8 @@ nginx/ssl/*
 # Evanescence folder
 evanescence/*
 !evanescence/.gitkeep
-env/*
-!env/.gitkeep
+# env/*
+# !env/.gitkeep
 
 .task/checksum/dev-generate-env-file
 
