@@ -54,6 +54,7 @@ services:
     environment:
       ASPNETCORE_URLS: http://+:5000
     env_file:
+      - ../../env/mongo.env
       - ../../env/squidex.env
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:5000/healthz']

@@ -316,5 +316,4 @@ env/*
 
 .task/checksum/dev-generate-env-file
 
-backup/habibi-vip-taxi/backup.env
-backup/habibi-vip-taxi/backup/*
+.bak/
