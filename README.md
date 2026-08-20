@@ -94,8 +94,20 @@ This repo is under active development and not internally consistent yet:
 - `frontend/admin` and `frontend/marketing` are placeholder pages with no
   build tooling, and only `frontend/admin` has nginx routing so far (see
   above).
-- `docs/`, `letsencrypt_challenges/` (root-level) are empty scaffold
-  directories.
+- `docs/` and `development/letsencrypt_challenges/` are empty scaffold
+  directories (the latter holds only `.gitkeep` until the ACME HTTP-01
+  flow actually writes challenge files there; dev certs themselves land
+  in `development/letsencrypt/live/` via `bootstrap-development.sh`).
+- [scripts/initialize-nginx-conf.sh](scripts/initialize-nginx-conf.sh) execs
+  `nginx/env-substitution.sh`, which doesn't exist — the real template
+  renderer is [lib-bash/env-substitution.sh](lib-bash/env-substitution.sh).
+  This script is currently broken; use `bootstrap-development.sh` (which
+  calls the real one) instead.
+- `nginx/includes/tarpit.conf` and `nginx/includes/security-headers.conf`
+  alias suspicious-looking requests to
+  `/usr/share/nginx/html/the-forbidden-zone/production.conf` as a decoy —
+  but nothing in this repo creates that file, so those locations 404
+  instead of serving the decoy until you add one.
 - [scripts/backup.sh](scripts/backup.sh) and
   [scripts/preflight-dood.sh](scripts/preflight-dood.sh) are written for a
   *production* deployment — a `docker-compose.yml` at the repo root — that

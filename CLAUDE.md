@@ -4,32 +4,52 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-This repo is an early-stage scaffold, not a working application yet. There is no git history (`git init` hasn't been run), no README, no Taskfile, no package.json, and no test suite. Most directories (`docs/`, `scripts/`, `nginx/`, `lib-bash/`, `frontend/admin/`, `frontend/marketing/`, `letsencrypt_challenges/`, `env/admin/`, `env/marketing/`) only contain a `.gitkeep` placeholder. Treat this file as describing the *intended* architecture inferred from the devcontainer/compose config, not a built system — update it as real code lands.
+This repo is a working devcontainer + docker-compose scaffold, not an early empty stub anymore: git history exists, `README.md` and a `Taskfile.yml` exist, `nginx/`, `lib-bash/`, and `scripts/` are populated. What's still missing: no package.json/frontend build tooling, no test suite, no LICENSE file, no CI, and no production `docker-compose.yml` (only the devcontainer one exists — see "Production/self-hosting scripts" below). Update this file as that changes.
+
+`polyhost` is deliberately an **infrastructure-only open-source template** — nginx, Mongo, Squidex, TLS, dev domains — and intentionally does *not* ship a real backend API or a frontend framework, so adopters aren't stuck ripping out someone else's stack choice. See [README.md](README.md)'s "Extending this template" section for the intended extension points (adding a backend service + nginx route, wiring up a real frontend build). Do not reintroduce app-specific business logic (analytics IDs, a specific site's content schema, a specific backend framework) into this repo — a past cleanup pass (see below) deliberately removed exactly that kind of thing.
+
+Note on git history: on 2026-08-20 this repo's git history was rewritten with `git filter-repo` to purge real IP addresses and real Google Tag Manager/Facebook Pixel IDs that had been committed in early nginx config commits. Commits from `a2c2421` ("Add Nginx configuration files...") onward have different hashes than before that rewrite; don't trust old hashes referenced outside this repo.
 
 ## What this is
 
-`polyhost` is a self-hosting platform: nginx reverse-proxying to a Squidex headless CMS (backed by MongoDB) plus separate admin and marketing frontends, all served from `*.polyhost.local` domains in dev.
+`polyhost` is a self-hosting platform template: nginx reverse-proxying to a Squidex headless CMS (backed by MongoDB) plus separate admin and marketing frontends, all served from `p-admin.local` / `p-marketing.local` domains in dev.
 
 ## Architecture (from `.devcontainer/debian/docker-compose.yml`)
 
-- **nginx** — serves `frontend/admin` as static content and reverse-proxies the internal Docker network. Aliased on the `internal` network as `polyhost.local`, `www.polyhost.local`, `squidex.polyhost.local`, `www.squidex.polyhost.local`. Config comes from `nginx/` (currently empty) mounted read-only to `/etc/nginx`; ACME HTTP-01 challenge files are served from `letsencrypt_challenges/`.
+- **nginx** — serves `frontend/admin` (and, once routed, `frontend/marketing`) as static content and reverse-proxies the internal Docker network. Aliased on the `internal` network as `p-admin.local`, `www.p-admin.local`, `squidex.p-admin.local`, `www.squidex.p-admin.local`, `p-marketing.local`, `www.p-marketing.local`. Config comes from [nginx/](nginx/) (populated — see below) mounted read-only to `/etc/nginx`; ACME HTTP-01 challenge files are served from `development/letsencrypt_challenges/`.
+  - [nginx/conf.d/10-p-admin.local.conf](nginx/conf.d/10-p-admin.local.conf) is the main server block: proxies `/cms/` to Squidex, serves `frontend/admin` statically, and has a commented-out example location for adding your own backend/API. There is deliberately no `p-marketing.local` server block yet (see README's Known Gaps).
+  - [nginx/conf.d/50-squidex.conf](nginx/conf.d/50-squidex.conf) proxies `squidex.p-admin.local` straight to Squidex (used for the CMS admin UI, as opposed to the `/cms/` API path on the main site).
+  - [nginx/conf.d/00-globals.conf](nginx/conf.d/00-globals.conf) is a catch-all default_server that drops unrecognized `server_name`/SNI-scanning connections.
+  - [nginx/includes/](nginx/includes/) holds shared config: `good-guys.conf`/`bad-guys.conf` (IP allow/deny geo maps — ship with placeholder example IPs only, see README), `tarpit.conf`/`security-headers.conf` (decoy responses for scanner traffic — alias a `the-forbidden-zone/production.conf` file this repo doesn't actually provide, so currently 404 instead of serving a decoy), `rate-limiting.conf`, `ssl-params.conf`, `proxy-params.conf`/`proxy-websocket.conf`, `static-assets.conf`, `log-formats.conf`. None of these assume a CDN in front by default (they key off `$remote_addr`/`$binary_remote_addr`); adjust if you put one in front.
 - **mongo** (`mongo:6`) — event store + data store for Squidex, configured via `env/mongo.env`.
-- **squidex** (`squidex/squidex:7`) — headless CMS, exposed on host port `8376`, configured via `env/squidex.env` (base URL, allowed identity origins for `polyhost.local`/`p-admin.local`/`p-marketing.local`, admin bootstrap credentials, asset size limits). Depends on `mongo`.
-- **mailpit** — local SMTP catcher for dev; web UI on `:8025`, SMTP on `:1025`.
+- **squidex** (`squidex/squidex:7`) — headless CMS, exposed on host port `8376`, configured via `env/squidex.env` (base URL, allowed identity origins for `p-admin.local`/`p-marketing.local`, admin bootstrap credentials, asset size limits). Depends on `mongo`.
+- **mailpit** — local SMTP catcher for dev; web UI on `:8125`, SMTP on `:1025`.
 - **playwright** — build-only service behind the `playwright` compose profile, for browser test automation once tests exist.
-- **frontend/admin**, **frontend/marketing** — two separate frontend apps (both currently empty scaffolds).
-- **lib-bash/** — intended home for a shared bash function library, following the same one-function-per-file / `header.sh` loader pattern used in a sibling repo (see the workspace-level `CLAUDE.md`). Currently empty.
+- **frontend/admin**, **frontend/marketing** — two separate frontend apps. Both are currently a single placeholder `index.html` with no build tooling/framework — intentional, see "Project status" above.
+- **lib-bash/** — shared bash function library, one function per file, loaded via [lib-bash/header.sh](lib-bash/header.sh) → [lib-bash/root-loader.sh](lib-bash/root-loader.sh) (finds the repo root via `root-marker`) → [lib-bash/module-loader.sh](lib-bash/module-loader.sh) (`load_module "name"` sources `lib-bash/name.sh`). Populated: `certs/` (cert generation/trust helpers used by `bootstrap-development.sh`), `env-substitution.sh` (renders `${VAR}`-style templates against `env/*.env` values — this is the *real* template renderer; don't confuse it with the broken `scripts/initialize-nginx-conf.sh`, see README), `error-handling.sh`, `helpers.sh`, `logging.sh` (`log::info`/`log::ok`/`log::error` etc.), `os-detection.sh`, `utilities.sh`.
+- **scripts/** — general-purpose bash scripts (bootstrap, env init, backup, cert lifecycle, host server install). See "Production/self-hosting scripts" below for the ones that assume infrastructure this template doesn't fully provide yet. This is a *different* directory from `.devcontainer/scripts/` (see next section) — don't conflate the two.
+
+### Production/self-hosting scripts
+
+Several scripts under `scripts/` are written for a production deployment this template doesn't fully ship yet:
+
+- [scripts/backup.sh](scripts/backup.sh) and [scripts/preflight-dood.sh](scripts/preflight-dood.sh) assume a production `docker-compose.yml` at the repo root (only `.devcontainer/debian/docker-compose.yml`, for local dev, exists). Both scripts say so at the top now.
+- [scripts/server-install/](scripts/server-install/) (`server-install.sh`, `host-server-install.sh`, `host-server-replica-install.sh`) is a host-provisioning flow gated on `HOST_ENVIRONMENT` in `env/app.env`, for installing this stack on a bare server.
+- [scripts/certs/](scripts/certs/) (`cert-issue.sh`, `cert-renew.sh`, `cert-verify.sh`) is the production/Let's-Encrypt-proper counterpart to the self-signed dev certs `bootstrap-development.sh` generates.
+
+Don't assume these are wired up and tested end-to-end — treat them as a starting point for standing up a real deployment, not a verified path.
 
 ## `root-marker`
 
-A `root-marker` file at the repo root exists so scripts can walk upward from any subdirectory to find the canonical project root. Do not remove or rename it without updating whatever scripts come to depend on it.
+A `root-marker` file at the repo root exists so scripts can walk upward from any subdirectory to find the canonical project root (see `lib-bash/root-loader.sh`). Do not remove or rename it without updating whatever scripts come to depend on it.
 
 ## Dev environment (devcontainer)
 
 - Defined in `.devcontainer/debian/devcontainer.json` + `docker-compose.yml` (compose project name `polyhost-debian`).
 - The `dev` service builds `FROM polyhost-devcontainer:debian-local` — a base image built *outside* this repo (see `Dockerfile.debian`) — and mounts the repo at `/xyz`.
-- `postCreateCommand` runs `.devcontainer/debian/post-container-install.sh`, which expects three scripts to exist under `scripts/`: `copy-ssh-files.sh`, `remove-userkeychain.sh`, and `install-global-npm-tools.sh`. **`scripts/` is currently empty** — the post-create step will fail with "Script not found" until those are added.
-- VS Code extensions configured for the devcontainer point at the intended tooling: `shellcheck`, `bash-ide-vscode`, `bash-debug` (bash is the primary scripting language), `vscode-nginx-conf`, `vscode-yaml`, `vscode-docker`, `markdownlint`, `EditorConfig`, and `task.vscode-task` — the last implies a Taskfile is planned (per the workspace convention of using `task` as the build/dev orchestrator) even though none exists in this repo yet.
+- `postCreateCommand` runs `.devcontainer/debian/post-container-install.sh`, which expects three scripts under **`.devcontainer/scripts/`** (not the root `scripts/` dir): `copy-ssh-files.sh`, `remove-userkeychain.sh`, and `install-global-npm-tools.sh`. All three exist now.
+- A [Taskfile.yml](Taskfile.yml) (includes [Taskfile.Startup.yml](Taskfile.Startup.yml)) is the task orchestrator, matching the workspace convention of using `task`. Run bare `task` to list tasks. `task startup:one` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh), which generates self-signed dev certs under `development/letsencrypt/live/`, adds dev domains to your hosts file, and renders nginx config templates from `env/` values via `lib-bash/env-substitution.sh`.
+- VS Code extensions configured for the devcontainer: `shellcheck`, `bash-ide-vscode`, `bash-debug` (bash is the primary scripting language), `vscode-nginx-conf`, `vscode-yaml`, `vscode-docker`, `markdownlint`, `EditorConfig`, `task.vscode-task`.
 
 ## Config conventions already in place
 
@@ -37,3 +57,6 @@ A `root-marker` file at the repo root exists so scripts can walk upward from any
 - `.prettierrc` — 2-space indent, single quotes, semicolons, ES5 trailing commas.
 - `.gitattributes` — normalizes line endings to LF generally, forces LF specifically for `*.sh`, and forces CRLF for `*.sln`/`*.bat`/`*.cmd`/`*.ics` (some rules, like `*.cs`/`*.elm`, are inherited from a shared template and don't yet apply to any file in this repo).
 - `env/mongo.env` / `env/squidex.env` — dev-only credentials (e.g. `IDENTITY__ADMINPASSWORD=Admin1234!`). These are placeholders for local dev; do not reuse them for anything real, and treat any future non-dev env files as secrets that must not be committed.
+- No `LICENSE` file yet — see README's License section. Don't assume this is freely reusable until one is added.
+
+For the full list of known gaps/rough edges (broken scripts, missing nginx routes, etc.), see README.md's "Known gaps / in-progress state" rather than duplicating that list here — keep it in one place and update it as things get fixed.
