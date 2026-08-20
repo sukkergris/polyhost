@@ -84,10 +84,8 @@ services:
     image: axllent/mailpit:v1.27
     restart: unless-stopped
     ports:
-      # 8025: Web-Ui for viewing mails
-      - 8025:8025
-      # 1025: SMTP-port (Where your app are sending mails to)
-      - 1025:1025
+      # 8125: Web-UI for viewing mails
+      - 8125:8025
     volumes:
       - polyhost-dev-data:/data
 
