@@ -1,9 +1,13 @@
 FROM polyhost-devcontainer:debian-local
 
-USER root
-
 # Keep Claude session state in a directory-mounted volume and symlink ~/.claude.json
 # to avoid Docker Desktop file-mount initialization issues.
 RUN mkdir -p /root/.claude-json && \
 	touch /root/.claude-json/claude.json && \
 	ln -sf /root/.claude-json/claude.json /root/.claude.json
+
+# shfmt formats shell scripts (lib-bash/, scripts/, .devcontainer/); paired with
+# the timonwong.shellcheck extension, which lints but does not format.
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends shfmt && \
+	rm -rf /var/lib/apt/lists/*

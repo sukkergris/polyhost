@@ -7,7 +7,8 @@
       "launchBrowser": true,
       "applicationUrl": "http://localhost:5231",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "DOTNET_ENVIRONMENT": "Development",
+        "LAUNCH_SETTING": "http"
       }
     },
     "https": {
@@ -16,7 +17,18 @@
       "launchBrowser": true,
       "applicationUrl": "https://localhost:7246;http://localhost:5231",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "DOTNET_ENVIRONMENT": "Development",
+        "LAUNCH_SETTING": "https"
+      }
+    },
+    "Local": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "applicationUrl": "https://localhost:7246;http://localhost:5231",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "LAUNCH_SETTING": "Local"
       }
     }
   }

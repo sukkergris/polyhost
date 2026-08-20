@@ -45,6 +45,7 @@
       "selfsigned",
       "Serilog",
       "shellcheck",
+      "shfmt",
       "slnx",
       "squidex",
       "sshtemplate",
