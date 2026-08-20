@@ -1,7 +1,7 @@
 version: '3'
 
 tasks:
-  one:
-    desc: Setup development certificate
+  bootstrap:
+    desc: Setup development certificates
     cmds:
       - bash ./scripts/bootstrap-development.sh

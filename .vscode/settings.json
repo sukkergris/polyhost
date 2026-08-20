@@ -16,6 +16,7 @@
       "devcontainers",
       "dotglob",
       "dotnet",
+      "dotnettools",
       "errorlens",
       "EVENTSTORE",
       "fullchain",
