@@ -96,9 +96,48 @@ hostsfile::add_domain_to_hosts_linux() {
 	fi
 }
 
+_hostsfile::windows_hosts_file() {
+	if command -v cygpath >/dev/null 2>&1; then
+		cygpath -u "${SYSTEMROOT:-C:\\Windows}\\System32\\drivers\\etc\\hosts"
+		return
+	fi
+	printf '/c/Windows/System32/drivers/etc/hosts\n'
+}
+
+_hostsfile::windows_hosts_file_win() {
+	local posix_path="$1"
+	if command -v cygpath >/dev/null 2>&1; then
+		cygpath -w "${posix_path}"
+		return
+	fi
+	printf '%s' "${posix_path}" | sed -E 's#^/([A-Za-z])/#\1:/#' | sed 's#/#\\#g'
+}
+
+# Elevated append fallback: writes a tiny temp .ps1 that runs Add-Content, then
+# launches it via Start-Process -Verb RunAs so only that one append is elevated
+# (avoids fragile multi-level quoting through -ArgumentList one-liners).
+_hostsfile::elevated_append_windows() {
+	local hosts_file_win="$1"
+	local line="$2"
+	local ps1 ps1_win
+
+	ps1="$(mktemp --suffix=.ps1 2>/dev/null)" || ps1="/tmp/hostsfile-append-$$.ps1"
+	# -Encoding ASCII matches the hosts file's plain-ASCII default, so a repeat
+	# append never flips it to UTF-16 (which would break the bash-side dedup grep).
+	printf 'Add-Content -Path "%s" -Value "%s" -Encoding ASCII\n' "${hosts_file_win}" "${line}" > "${ps1}"
+	ps1_win="$(_hostsfile::windows_hosts_file_win "${ps1}")"
+
+	powershell -NoProfile -Command \
+		"Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','${ps1_win}' -Verb RunAs -Wait"
+	local rc=$?
+	rm -f "${ps1}"
+	return $rc
+}
+
 hostsfile::add_domain_to_hosts_windows() {
 	local domain="${1:-}"
 	local ip_address="${2:-127.0.0.1}"
+	local hosts_file line
 
 	if [[ -z "${domain}" ]]; then
 		printf 'Usage: hostsfile::add_domain_to_hosts_windows <domain> [ip]\n' >&2
@@ -110,9 +149,27 @@ hostsfile::add_domain_to_hosts_windows() {
 		return 1
 	fi
 
-	printf 'NotImplementedError: hostsfile::add_domain_to_hosts not fully implemented for Windows. domain=%s ip=%s\n' "${domain}" "${ip_address}" >&2
-	printf 'On Windows, add to C:\\Windows\\System32\\drivers\\etc\\hosts: %s %s\n' "${ip_address}" "${domain}" >&2
-	return 2
+	hosts_file="$(_hostsfile::windows_hosts_file)"
+	line="$(printf '%s\t%s' "${ip_address}" "${domain}")"
+
+	if [[ -f "${hosts_file}" ]] && grep -F "${ip_address}" "${hosts_file}" | grep -q "${domain}"; then
+		printf 'Host entry already exists: %s -> %s\n' "${domain}" "${ip_address}"
+		return 0
+	fi
+
+	printf 'Adding host entry: %s -> %s\n' "${domain}" "${ip_address}"
+
+	if printf '%s\n' "${line}" >> "${hosts_file}" 2>/dev/null; then
+		return 0
+	fi
+
+	if _hostsfile::elevated_append_windows "$(_hostsfile::windows_hosts_file_win "${hosts_file}")" "${line}"; then
+		return 0
+	fi
+
+	printf 'Failed to add host entry: %s -> %s\n' "${domain}" "${ip_address}" >&2
+	printf 'Manually add this line to %s: %s\n' "$(_hostsfile::windows_hosts_file_win "${hosts_file}")" "${line}" >&2
+	return 1
 }
 
 hostsfile::add_domain_to_hosts() {
