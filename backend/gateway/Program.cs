@@ -10,6 +10,9 @@ builder.Host.UseSerilog(
             .Enrich.FromLogContext()
 );
 
+builder.Services.AddReverseProxy()
+    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();
@@ -31,5 +34,7 @@ app.MapGet(
                 .Select(e => $"{e.Key}={e.Value}")
         )
 );
+
+app.MapReverseProxy();
 
 app.Run();

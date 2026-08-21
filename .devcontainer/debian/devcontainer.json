@@ -38,7 +38,8 @@
         "Anthropic.claude-code",
         "IronGeek.vscode-env",
         "ms-dotnettools.csdevkit",
-        "csharpier.csharpier-vscode"
+        "csharpier.csharpier-vscode",
+        "vscodevim.vim"
       ],
       "settings": {
         "editor.insertSpaces": true,
