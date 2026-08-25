@@ -296,6 +296,9 @@ elm-watch-*.js
 # CLAUDE
 CLAUDE.local.md
 
+# Claude Code local settings (personal, not shared)
+.claude/settings.local.json
+
 # Ignore generated certs
 nginx/ssl/*
 !nginx/ssl/.gitkeep
