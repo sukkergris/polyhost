@@ -10,6 +10,12 @@ load_module "helpers"
 process_template() {
   local template="$1"
   local output="${template%.template}"
+
+  if ! command -v envsubst >/dev/null 2>&1; then
+    log::error "envsubst not found on PATH. On Git Bash/MSYS2, install it via: pacman -S gettext"
+    return 1
+  fi
+
   # shellcheck disable=SC2016
   envsubst '${DOMAIN} ${LIMIT_RATE} ${ASSET_EXPIRES}' < "${template}" > "${output}"
   echo "Generated: ${output}"

@@ -18,7 +18,10 @@ create_dummy_cert() {
   local out_dir="${1:-$PROJECT_ROOT/nginx/ssl}"
 
   mkdir -p "$out_dir"
-  openssl req -x509 -nodes \
+  # MSYS2_ARG_CONV_EXCL excludes just the "/CN=..." value from Git Bash's path
+  # conversion (which would otherwise mangle it into a Windows path before it
+  # reaches openssl.exe), while leaving -out/-keyout path conversion intact.
+  MSYS2_ARG_CONV_EXCL="/CN=" openssl req -x509 -nodes \
     -newkey rsa:2048 \
     -days 3650 \
     -out "$out_dir/dummy.crt" \
