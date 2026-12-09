@@ -12,7 +12,7 @@ Note on git history: on 2026-08-20 this repo's git history was rewritten with `g
 
 ## What this is
 
-`polyhost` is a self-hosting platform template: nginx reverse-proxying to a Squidex headless CMS (backed by MongoDB) plus separate admin and marketing frontends, all served from `p-admin.local` / `p-marketing.local` domains in dev. Those domains are defined once, as `ADMIN_DOMAIN` / `MARKETING_DOMAIN` in [.devcontainer/debian/.env](.devcontainer/debian/.env) — compose interpolates them (nginx aliases, Squidex URLs) and `bootstrap-development.sh` uses them for certs, hosts entries, the generated `req.cnf`, and rendering `nginx/conf.d/*.conf.template` (rendered `.conf` files are gitignored). Don't hardcode the domains anywhere else.
+`polyhost` is a self-hosting platform template: nginx reverse-proxying to a Squidex headless CMS (backed by MongoDB) plus separate admin and marketing frontends, all served from `p-admin.local` / `p-marketing.local` domains in dev. Those domains are defined once, as `ADMIN_DOMAIN` / `MARKETING_DOMAIN` in [.devcontainer/debian/.env](.devcontainer/debian/.env) — compose interpolates them (nginx aliases, Squidex URLs) and `bootstrap-development.sh` uses them for certs, hosts entries, and rendering `nginx/conf.d/*.conf.template` (rendered `.conf` files are gitignored). Don't hardcode the domains anywhere else.
 
 ## Architecture (from `.devcontainer/debian/d-c.yml`)
 
@@ -26,7 +26,7 @@ Note on git history: on 2026-08-20 this repo's git history was rewritten with `g
 - **mailpit** — local SMTP catcher for dev; web UI on `:8125`, SMTP on `:1025`.
 - **playwright** — build-only service behind the `playwright` compose profile, for browser test automation once tests exist.
 - **frontend/admin**, **frontend/marketing** — two separate frontend apps. Both are currently a single placeholder `index.html` with no build tooling/framework — intentional, see "Project status" above.
-- **lib-bash/** — shared bash function library, one function per file, loaded via [lib-bash/header.sh](lib-bash/header.sh) → [lib-bash/root-loader.sh](lib-bash/root-loader.sh) (finds the repo root via `root-marker`) → [lib-bash/module-loader.sh](lib-bash/module-loader.sh) (`load_module "name"` sources `lib-bash/name.sh`). Populated: `certs/` (cert generation/trust helpers used by `bootstrap-development.sh`), `env-substitution.sh` (renders `${VAR}`-style templates against `env/*.env` values — this is the *real* template renderer; don't confuse it with the broken `scripts/initialize-nginx-conf.sh`, see README), `error-handling.sh`, `helpers.sh`, `logging.sh` (`log::info`/`log::ok`/`log::error` etc.), `os-detection.sh`, `utilities.sh`.
+- **lib-bash/** — shared bash function library, one function per file, loaded via [lib-bash/header.sh](lib-bash/header.sh) → [lib-bash/root-loader.sh](lib-bash/root-loader.sh) (finds the repo root via `root-marker`) → [lib-bash/module-loader.sh](lib-bash/module-loader.sh) (`load_module "name"` sources `lib-bash/name.sh`). Populated: `certs/` (`create_dummy_cert` for nginx's catch-all, `issue_dev_cert` which wraps mkcert — used by `bootstrap-development.sh`), `env-substitution.sh` (renders `${VAR}`-style templates against `env/*.env` values — this is the *real* template renderer; don't confuse it with the broken `scripts/initialize-nginx-conf.sh`, see README), `error-handling.sh`, `helpers.sh`, `logging.sh` (`log::info`/`log::ok`/`log::error` etc.), `os-detection.sh`, `utilities.sh`.
 - **scripts/** — general-purpose bash scripts (bootstrap, env init, backup, cert lifecycle, host server install). See "Production/self-hosting scripts" below for the ones that assume infrastructure this template doesn't fully provide yet. This is a *different* directory from `.devcontainer/scripts/` (see next section) — don't conflate the two.
 
 ### Production/self-hosting scripts
@@ -35,7 +35,7 @@ Several scripts under `scripts/` are written for a production deployment this te
 
 - [scripts/backup.sh](scripts/backup.sh) and [scripts/preflight-dood.sh](scripts/preflight-dood.sh) assume a production `docker-compose.yml` at the repo root (only `.devcontainer/debian/d-c.yml`, for local dev, exists). Both scripts say so at the top now.
 - [scripts/server-install/](scripts/server-install/) (`server-install.sh`, `host-server-install.sh`, `host-server-replica-install.sh`) is a host-provisioning flow gated on `HOST_ENVIRONMENT` in `env/app.env`, for installing this stack on a bare server.
-- [scripts/certs/](scripts/certs/) (`cert-issue.sh`, `cert-renew.sh`, `cert-verify.sh`) is the production/Let's-Encrypt-proper counterpart to the self-signed dev certs `bootstrap-development.sh` generates.
+- [scripts/certs/](scripts/certs/) (`cert-issue.sh`, `cert-renew.sh`, `cert-verify.sh`) is meant as the production/Let's-Encrypt-proper counterpart to the mkcert dev certs `bootstrap-development.sh` generates, but is currently broken (see README's Known Gaps).
 
 Don't assume these are wired up and tested end-to-end — treat them as a starting point for standing up a real deployment, not a verified path.
 
@@ -48,7 +48,7 @@ A `root-marker` file at the repo root exists so scripts can walk upward from any
 - Defined in `.devcontainer/debian/devcontainer.json` + `docker-compose.yml` (compose project name `polyhost-debian`).
 - The `dev` service builds `FROM polyhost-devcontainer:debian-local` — a base image built *outside* this repo (see `Dockerfile.polyhost`) — and mounts the repo at `/xyz`.
 - `postCreateCommand` runs `.devcontainer/scripts/post-create.sh` (git safe.directory, GitHub host key, `install-global-npm-tools.sh`). The container runs as `container-user` (UID 1000); SSH goes through VS Code's forwarded agent.
-- A [Taskfile.yml](Taskfile.yml) (includes [Taskfile.Startup.yml](Taskfile.Startup.yml)) is the task orchestrator, matching the workspace convention of using `task`. Run bare `task` to list tasks. `task startup:bootstrap` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh), which generates self-signed dev certs under `development/letsencrypt/live/`, adds dev domains to your hosts file, and renders nginx config templates from `env/` values via `lib-bash/env-substitution.sh`.
+- A [Taskfile.yml](Taskfile.yml) (includes [Taskfile.Startup.yml](Taskfile.Startup.yml)) is the task orchestrator, matching the workspace convention of using `task`. Run bare `task` to list tasks. `task startup:bootstrap` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh), which must run on the host (not in the devcontainer) and generates mkcert-signed dev certs under `development/letsencrypt/live/` (don't go back to self-signed leaf certs — browsers never trust them, see [docs/CHANGELOG.md](docs/CHANGELOG.md)), adds dev domains to your hosts file, and renders nginx config templates from `env/` values via `lib-bash/env-substitution.sh`.
 - VS Code extensions configured for the devcontainer: `shellcheck`, `bash-ide-vscode`, `bash-debug` (bash is the primary scripting language), `vscode-nginx-conf`, `vscode-yaml`, `vscode-docker`, `markdownlint`, `EditorConfig`, `task.vscode-task`.
 
 ## Config conventions already in place

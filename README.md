@@ -36,7 +36,10 @@ a base image built *outside* this repo (see
 [Dockerfile.polyhost](.devcontainer/debian/Dockerfile.polyhost)) — and mounts
 the repo at `/xyz`.
 
-Once inside the devcontainer:
+Bootstrap runs on the **host**, not inside the devcontainer, because it
+touches the host's trust store and hosts file. It needs
+[mkcert](https://github.com/FiloSottile/mkcert) (Arch: `pacman -S mkcert`,
+macOS: `brew install mkcert`, Windows: `choco install mkcert`):
 
 ```sh
 task            # list available tasks
@@ -45,10 +48,16 @@ task startup:bootstrap  # generate dev TLS certs, hosts entries, and render ngin
 
 `task startup:bootstrap` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh),
 which:
-- generates self-signed, Let's-Encrypt-shaped dev certificates under
+- installs mkcert's local CA in the system trust store and browser NSS
+  databases (`mkcert -install`, asks for sudo once), and issues
+  Let's-Encrypt-shaped dev certificates signed by it under
   `development/letsencrypt/live/`,
 - adds the dev domains to your hosts file,
 - renders nginx config templates from [env/](env/) values.
+
+Restart the browser after the first run so it picks up the new CA. See
+[docs/CHANGELOG.md](docs/CHANGELOG.md) for why this uses mkcert instead of
+self-signed certs.
 
 Then bring up the stack with `docker compose` using
 [.devcontainer/debian/d-c.yml](.devcontainer/debian/d-c.yml).
@@ -97,8 +106,8 @@ This repo is under active development and not internally consistent yet:
 - `frontend/admin` and `frontend/marketing` are placeholder pages with no
   build tooling, and only `frontend/admin` has nginx routing so far (see
   above).
-- `docs/` and `development/letsencrypt_challenges/` are empty scaffold
-  directories (the latter holds only `.gitkeep` until the ACME HTTP-01
+- `development/letsencrypt_challenges/` is an empty scaffold
+  directory (it holds only `.gitkeep` until the ACME HTTP-01
   flow actually writes challenge files there; dev certs themselves land
   in `development/letsencrypt/live/` via `bootstrap-development.sh`).
 - [scripts/initialize-nginx-conf.sh](scripts/initialize-nginx-conf.sh) execs
@@ -106,6 +115,12 @@ This repo is under active development and not internally consistent yet:
   renderer is [lib-bash/env-substitution.sh](lib-bash/env-substitution.sh).
   This script is currently broken; use `bootstrap-development.sh` (which
   calls the real one) instead.
+- [scripts/certs/](scripts/certs/) is broken: `cert-issue.sh` and
+  `cert-renew.sh` call `create_selfsigned_letsencrypt_files` (never existed)
+  and `trust_dev_cert` (removed with the switch to mkcert), and all three
+  look for certs under `letsencrypt/live/` instead of
+  `development/letsencrypt/live/`. Dev certs come from
+  `bootstrap-development.sh`; re-run it to renew them.
 - `nginx/includes/tarpit.conf` and `nginx/includes/security-headers.conf`
   alias suspicious-looking requests to
   `/usr/share/nginx/html/the-forbidden-zone/production.conf` as a decoy —

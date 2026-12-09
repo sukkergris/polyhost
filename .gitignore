@@ -321,7 +321,7 @@ evanescence/*
 # Core dumps
 core.*
 
-# Generated dev certs and their openssl config (see scripts/bootstrap-development.sh)
+# Generated dev certs (see scripts/bootstrap-development.sh)
 development/letsencrypt/live/
 # Rendered from nginx/conf.d/*.conf.template
 nginx/conf.d/10-admin.conf

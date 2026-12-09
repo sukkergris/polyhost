@@ -4,8 +4,6 @@
 [[ -n "${_CERTS_LOADED:-}" ]] && return 0
 _CERTS_LOADED=1
 
-_CERTS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-
 # ------------------------------------------------------------------
 # create_dummy_cert [OUT_DIR]
 #
@@ -29,86 +27,33 @@ create_dummy_cert() {
     -subj "/CN=_"
 }
 
-create_selfsigned_cert() {
-  local cert_name="${1:?cert_name is required}"
-  local days="${2}"
-  local cert_dir="${3:?cert_dir is required}"
-  local cnf_file="${4:?cnf_file is required}"
-
-  openssl genrsa -out "${cert_dir}/$cert_name.key" 2048
-
-  openssl req -x509 -new \
-    -key "$cert_dir/$cert_name.key" \
-    -sha256 -days "$days" \
-    -out "$cert_dir/$cert_name.crt" \
-    -config "${cnf_file}" \
-    -extensions v3_req
-
-  chmod 644 "$cert_dir/$cert_name.crt" "$cert_dir/$cert_name.key"
-}
-
-create_selfsigned_cert_letsencrypt_like() {
-  local cert_name="${1:?cert_name is required}"
-  local days="${2:?days is required}"
-  local cert_dir="${3:?cert_dir is required}"
-  local cnf_file="${4:?cnf_file is required}"
-
-  create_selfsigned_cert \
-    "$cert_name" \
-    "$days" \
-    "$cert_dir" \
-    "$cnf_file" || return 1
-
-  cp "${cert_dir}/${cert_name}.key" \
-    "${cert_dir}/privkey.pem" || return 1
-
-  cp "${cert_dir}/${cert_name}.crt" \
-    "${cert_dir}/cert.pem" || return 1
-
-  cp "${cert_dir}/${cert_name}.crt" \
-    "${cert_dir}/fullchain.pem" || return 1
-
-  chmod 600 "${cert_dir}/privkey.pem"
-  chmod 644 \
-    "${cert_dir}/cert.pem" \
-    "${cert_dir}/fullchain.pem"
-}
 # ------------------------------------------------------------------
-# trust_dev_cert CERT_FILE DOMAIN
+# issue_dev_cert CERT_DIR DOMAIN...
 #
-# Routes certificate trust to the platform-specific implementation.
+# Issues a dev cert for all DOMAINs (first one is the CN) with mkcert and
+# writes it Let's-Encrypt-shaped (fullchain.pem, cert.pem, privkey.pem) into
+# CERT_DIR. `mkcert -install` puts mkcert's local CA in the system trust store
+# and browser NSS databases (idempotent). A local CA is required: browsers
+# don't accept a self-signed leaf cert as trusted, even if it's in the store.
 # ------------------------------------------------------------------
-trust_dev_cert() {
-  local cert_file="$1"
-  local domain="$2"
+issue_dev_cert() {
+  local cert_dir="${1:?cert_dir is required}"
+  shift
 
   # Trust-store installation is host-level and should not run from containers.
   if (declare -F is_container_runtime >/dev/null && is_container_runtime) || [[ -f "/.dockerenv" ]] || [[ -f "/run/.containerenv" ]]; then
-    printf 'Refusing to trust cert inside container runtime. Run this step on host instead.\n' >&2
-    printf 'Detected container while processing domain: %s\n' "$domain" >&2
+    printf 'Refusing to issue dev cert inside container runtime. Run this step on host instead.\n' >&2
     return 1
   fi
 
-  if is_macos; then
-    bash "$_CERTS_DIR/trust-dev-cert.macos.sh" "$cert_file" "$domain"
-    return $?
+  if ! command -v mkcert >/dev/null 2>&1; then
+    printf 'mkcert not found. Install it (Arch: pacman -S mkcert, macOS: brew install mkcert, Windows: choco install mkcert).\n' >&2
+    return 1
   fi
 
-  if [[ "${IS_WSL:-false}" == "true" ]]; then
-    bash "$_CERTS_DIR/trust-dev-cert.windows.sh" "$cert_file" "$domain"
-    return $?
-  fi
-
-  if is_linux; then
-    bash "$_CERTS_DIR/trust-dev-cert.linux.sh" "$cert_file" "$domain"
-    return $?
-  fi
-
-  if is_windows; then
-    bash "$_CERTS_DIR/trust-dev-cert.windows.sh" "$cert_file" "$domain"
-    return $?
-  fi
-
-  printf 'Unsupported OS: %s\n' "${OS:-unknown}" >&2
-  return 1
+  mkdir -p "$cert_dir"
+  mkcert -install || return 1
+  mkcert -cert-file "$cert_dir/fullchain.pem" -key-file "$cert_dir/privkey.pem" "$@" || return 1
+  # mkcert has no intermediate, so the chain is just the leaf.
+  cp "$cert_dir/fullchain.pem" "$cert_dir/cert.pem"
 }
