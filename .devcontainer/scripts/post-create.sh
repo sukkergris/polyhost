@@ -1,38 +1,15 @@
 #!/usr/bin/env bash
-set -eu
+# Runs once per container creation (devcontainer.json postCreateCommand).
+set -u
 
-export NVM_DIR="$HOME/.nvm"
-# shellcheck disable=SC1091
-[ -s "${NVM_DIR}/nvm.sh" ] && . "${NVM_DIR}/nvm.sh"
+git config --global --add safe.directory /xyz
 
-dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-
-SCRIPTS_DIR="${dir}/../scripts"
-
-COPY_SSH_SCRIPT="$SCRIPTS_DIR/copy-ssh-files.sh"
-if [[ ! -f "$COPY_SSH_SCRIPT" ]]; then
-  echo "ERROR: Script not found: $COPY_SSH_SCRIPT" >&2
-  exit 1
+# VS Code forwards the host SSH agent automatically; only seed GitHub's host key.
+mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+if ! ssh-keygen -F github.com >/dev/null 2>&1; then
+  ssh-keyscan -t ed25519 github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+  chmod 644 "$HOME/.ssh/known_hosts" 2>/dev/null || true
 fi
 
-bash "$COPY_SSH_SCRIPT"
-
-SCRIPT="$SCRIPTS_DIR/remove-userkeychain.sh"
-if [[ ! -f "$SCRIPT" ]]; then
-  echo "ERROR: Script not found: $SCRIPT" >&2
-  exit 1
-fi
-
-bash "$SCRIPT" ~/.ssh/config
-
-GLOBAL_NPM_SCRIPT="$SCRIPTS_DIR/install-global-npm-tools.sh"
-if [[ ! -f "$GLOBAL_NPM_SCRIPT" ]]; then
-  echo "ERROR: Script not found: $GLOBAL_NPM_SCRIPT" >&2
-  exit 1
-fi
-
-bash "$GLOBAL_NPM_SCRIPT"
-
-claude --print "." > /dev/null 2>&1 || true
-
-echo "Post container install script done running"
+bash /xyz/.devcontainer/scripts/install-global-npm-tools.sh || echo "WARNING: npm tools install failed" >&2

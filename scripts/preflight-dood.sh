@@ -2,7 +2,7 @@
 set -u
 
 # Sanity-checks a *production* docker-compose.yml before deploying it —
-# this template doesn't ship one yet (only .devcontainer/debian/docker-compose.yml
+# this template doesn't ship one yet (only .devcontainer/debian/d-c.yml
 # exists, for local dev). Create your own production docker-compose.yml at
 # the repo root (and any env files it needs) before running this.
 

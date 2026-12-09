@@ -3,7 +3,6 @@ set -euo pipefail
 
 # Default global tools. You can override by passing package names as arguments.
 PACKAGES=(
-	"@anthropic-ai/claude-code"
 	"@playwright/mcp@latest"
 	"@playwright/cli@latest"
 	"typescript@7.0.2"

@@ -14,7 +14,7 @@ Note on git history: on 2026-08-20 this repo's git history was rewritten with `g
 
 `polyhost` is a self-hosting platform template: nginx reverse-proxying to a Squidex headless CMS (backed by MongoDB) plus separate admin and marketing frontends, all served from `p-admin.local` / `p-marketing.local` domains in dev.
 
-## Architecture (from `.devcontainer/debian/docker-compose.yml`)
+## Architecture (from `.devcontainer/debian/d-c.yml`)
 
 - **nginx** — serves `frontend/admin` (and, once routed, `frontend/marketing`) as static content and reverse-proxies the internal Docker network. Aliased on the `internal` network as `p-admin.local`, `www.p-admin.local`, `squidex.p-admin.local`, `www.squidex.p-admin.local`, `p-marketing.local`, `www.p-marketing.local`. Config comes from [nginx/](nginx/) (populated — see below) mounted read-only to `/etc/nginx`; ACME HTTP-01 challenge files are served from `development/letsencrypt_challenges/`.
   - [nginx/conf.d/10-p-admin.local.conf](nginx/conf.d/10-p-admin.local.conf) is the main server block: proxies `/cms/` to Squidex, serves `frontend/admin` statically, and has a commented-out example location for adding your own backend/API. There is deliberately no `p-marketing.local` server block yet (see README's Known Gaps).
@@ -33,7 +33,7 @@ Note on git history: on 2026-08-20 this repo's git history was rewritten with `g
 
 Several scripts under `scripts/` are written for a production deployment this template doesn't fully ship yet:
 
-- [scripts/backup.sh](scripts/backup.sh) and [scripts/preflight-dood.sh](scripts/preflight-dood.sh) assume a production `docker-compose.yml` at the repo root (only `.devcontainer/debian/docker-compose.yml`, for local dev, exists). Both scripts say so at the top now.
+- [scripts/backup.sh](scripts/backup.sh) and [scripts/preflight-dood.sh](scripts/preflight-dood.sh) assume a production `docker-compose.yml` at the repo root (only `.devcontainer/debian/d-c.yml`, for local dev, exists). Both scripts say so at the top now.
 - [scripts/server-install/](scripts/server-install/) (`server-install.sh`, `host-server-install.sh`, `host-server-replica-install.sh`) is a host-provisioning flow gated on `HOST_ENVIRONMENT` in `env/app.env`, for installing this stack on a bare server.
 - [scripts/certs/](scripts/certs/) (`cert-issue.sh`, `cert-renew.sh`, `cert-verify.sh`) is the production/Let's-Encrypt-proper counterpart to the self-signed dev certs `bootstrap-development.sh` generates.
 
@@ -46,8 +46,8 @@ A `root-marker` file at the repo root exists so scripts can walk upward from any
 ## Dev environment (devcontainer)
 
 - Defined in `.devcontainer/debian/devcontainer.json` + `docker-compose.yml` (compose project name `polyhost-debian`).
-- The `dev` service builds `FROM polyhost-devcontainer:debian-local` — a base image built *outside* this repo (see `Dockerfile.debian`) — and mounts the repo at `/xyz`.
-- `postCreateCommand` runs `.devcontainer/debian/post-container-install.sh`, which expects three scripts under **`.devcontainer/scripts/`** (not the root `scripts/` dir): `copy-ssh-files.sh`, `remove-userkeychain.sh`, and `install-global-npm-tools.sh`. All three exist now.
+- The `dev` service builds `FROM polyhost-devcontainer:debian-local` — a base image built *outside* this repo (see `Dockerfile.polyhost`) — and mounts the repo at `/xyz`.
+- `postCreateCommand` runs `.devcontainer/scripts/post-create.sh` (git safe.directory, GitHub host key, `install-global-npm-tools.sh`). The container runs as `container-user` (UID 1000); SSH goes through VS Code's forwarded agent.
 - A [Taskfile.yml](Taskfile.yml) (includes [Taskfile.Startup.yml](Taskfile.Startup.yml)) is the task orchestrator, matching the workspace convention of using `task`. Run bare `task` to list tasks. `task startup:one` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh), which generates self-signed dev certs under `development/letsencrypt/live/`, adds dev domains to your hosts file, and renders nginx config templates from `env/` values via `lib-bash/env-substitution.sh`.
 - VS Code extensions configured for the devcontainer: `shellcheck`, `bash-ide-vscode`, `bash-debug` (bash is the primary scripting language), `vscode-nginx-conf`, `vscode-yaml`, `vscode-docker`, `markdownlint`, `EditorConfig`, `task.vscode-task`.
 

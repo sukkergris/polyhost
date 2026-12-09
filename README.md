@@ -30,7 +30,7 @@ This project is meant to be opened in the devcontainer defined under
 [.devcontainer/debian/](.devcontainer/debian/) (compose project name
 `polyhost-debian`). It builds `FROM polyhost-devcontainer:debian-local` —
 a base image built *outside* this repo (see
-[Dockerfile.debian](.devcontainer/debian/Dockerfile.debian)) — and mounts
+[Dockerfile.polyhost](.devcontainer/debian/Dockerfile.polyhost)) — and mounts
 the repo at `/xyz`.
 
 Once inside the devcontainer:
@@ -48,7 +48,7 @@ which:
 - renders nginx config templates from [env/](env/) values.
 
 Then bring up the stack with `docker compose` using
-[.devcontainer/debian/docker-compose.yml](.devcontainer/debian/docker-compose.yml).
+[.devcontainer/debian/d-c.yml](.devcontainer/debian/d-c.yml).
 
 ### root-marker
 
@@ -73,7 +73,7 @@ you're not stuck ripping out someone else's stack choice. To add your own:
 
 - **Frontend**: point nginx at your build output. `frontend/admin` and
   `frontend/marketing` are bind-mounted into the nginx container as static
-  content (see [.devcontainer/debian/docker-compose.yml](.devcontainer/debian/docker-compose.yml));
+  content (see [.devcontainer/debian/d-c.yml](.devcontainer/debian/d-c.yml));
   drop your build output there, or change the mount to your build directory.
 - **Backend/API**: add your service to `docker-compose.yml`, then give it a
   route in [nginx/conf.d/10-p-admin.local.conf](nginx/conf.d/10-p-admin.local.conf) —

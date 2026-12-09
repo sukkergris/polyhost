@@ -40,7 +40,7 @@ yarp/
 - Add a `[*.cs]` section to `.editorconfig` (`indent_size = 4`) — this is the first C# in the repo, and 4-space is idiomatic; the blanket 2-space default would otherwise apply.
 - Fix the dangling `# Dockerfile.api-cs` comment in root `.dockerignore` to reference `yarp/` instead (or drop the stale comment) — trivial, adjacent cleanup now that real .NET code exists in the repo. Note: the root `.dockerignore` doesn't actually apply to the `yarp` service's own build (its context is `yarp/`, with its own `.dockerignore`), so this is just removing dead documentation, not a functional fix.
 
-### 2. `.devcontainer/debian/docker-compose.yml`
+### 2. `.devcontainer/debian/d-c.yml`
 
 Add alongside `squidex`:
 
@@ -127,18 +127,18 @@ to:
 ## Verification
 
 1. `bash scripts/env-init.sh` — confirms the new `YARP_ENV` block is idempotent (no-op since `env/yarp.env` will already be committed).
-2. From inside the devcontainer: `docker compose -f .devcontainer/debian/docker-compose.yml up -d --build mongo squidex yarp nginx`.
-3. Confirm Squidex is healthy: `docker compose -f .devcontainer/debian/docker-compose.yml ps squidex`.
+2. From inside the devcontainer: `docker compose -f .devcontainer/debian/d-c.yml up -d --build mongo squidex yarp nginx`.
+3. Confirm Squidex is healthy: `docker compose -f .devcontainer/debian/d-c.yml ps squidex`.
 4. Browse `https://squidex.p-admin.local`, log in with `IDENTITY__ADMINEMAIL`/`IDENTITY__ADMINPASSWORD` from `env/squidex.env`, create an app, add an API client under Settings > Clients, copy its id/secret.
-5. Put those into `env/yarp.env` (`SQUIDEXAUTH__CLIENTID`/`SQUIDEXAUTH__CLIENTSECRET`), then `docker compose -f .devcontainer/debian/docker-compose.yml up -d --force-recreate yarp` (force-recreate rather than `restart`, so the new env values are actually picked up).
+5. Put those into `env/yarp.env` (`SQUIDEXAUTH__CLIENTID`/`SQUIDEXAUTH__CLIENTSECRET`), then `docker compose -f .devcontainer/debian/d-c.yml up -d --force-recreate yarp` (force-recreate rather than `restart`, so the new env values are actually picked up).
 6. `curl -i https://p-admin.local/cms/apps` — expect `200 OK`, proving Yarp fetched and attached a valid bearer token. `401`/`403` → wrong client id/secret/scope; `502`/`504` → the `yarp` container isn't reachable from nginx.
 7. Re-confirm `https://squidex.p-admin.local` admin login still works unaffected, and check `docker compose ... logs nginx` to confirm those requests still hit the `50-squidex.conf` block, not `yarp`.
-8. `docker compose -f .devcontainer/debian/docker-compose.yml logs yarp` — no repeated token-fetch errors.
+8. `docker compose -f .devcontainer/debian/d-c.yml logs yarp` — no repeated token-fetch errors.
 
 ## Critical files
 
 - `yarp/Program.cs`, `yarp/Squidex/SquidexTokenClient.cs`, `yarp/Squidex/SquidexTokenOptions.cs`, `yarp/Squidex/BearerTokenTransform.cs`, `yarp/appsettings.json`, `yarp/Dockerfile`, `yarp/.dockerignore`, `yarp/Yarp.csproj` (new)
-- `.devcontainer/debian/docker-compose.yml` (add `yarp` service)
+- `.devcontainer/debian/d-c.yml` (add `yarp` service)
 - `nginx/conf.d/10-p-admin.local.conf` (repoint `/cms/`)
 - `env/yarp.env` (new)
 - `scripts/env-init.sh` (add `YARP_ENV` block)

@@ -4,13 +4,26 @@ services:
   dev:
     build:
       context: .
-      dockerfile: Dockerfile.debian
+      dockerfile: Dockerfile.polyhost
+      additional_contexts:
+        tmp: /tmp # compose v5 bake fix, se devmachine-debian/docs
+    command: sleep infinity
+    ulimits:
+      core: 0 # ingen core dumps i workspace ved crash
+    env_file: ".env"
+    environment:
+      GH_CONFIG_DIR: /home/container-user/.gh
+      HISTFILE: /home/container-user/.zsh-history/.zsh_history
     volumes:
       - ../..:/xyz:cached
-      - claude-polyhost:/root/.claude
-      - claude-json-polyhost:/root/.claude-json
-    command: sleep infinity
-    env_file: ".env"
+      # Named volumes (not host binds): logins, settings and history
+      # live inside Docker only and survive rebuilds.
+      - polyhost-claude:/home/container-user/.claude
+      - polyhost-gemini:/home/container-user/.gemini
+      - polyhost-cline:/home/container-user/.cline
+      - polyhost-aider:/home/container-user/.aider
+      - polyhost-zsh-history:/home/container-user/.zsh-history
+      - polyhost-gh:/home/container-user/.gh
     networks:
       - internal
   nginx:
@@ -97,10 +110,18 @@ volumes:
     name: polyhost-dev-mongo-data
   polyhost-dev-squidex-assets:
     name: polyhost-dev-squidex-assets
-  claude-polyhost:
-    name: claude-polyhost
-  claude-json-polyhost:
-    name: claude-json-polyhost
+  polyhost-claude:
+    name: polyhost-debian_polyhost-claude
+  polyhost-gemini:
+    name: polyhost-debian_polyhost-gemini
+  polyhost-cline:
+    name: polyhost-debian_polyhost-cline
+  polyhost-aider:
+    name: polyhost-debian_polyhost-aider
+  polyhost-zsh-history:
+    name: polyhost-debian_polyhost-zsh-history
+  polyhost-gh:
+    name: polyhost-debian_polyhost-gh
 
 networks:
   internal:

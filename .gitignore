@@ -317,3 +317,6 @@ evanescence/*
 .task/checksum/dev-generate-env-file
 
 .bak/
+
+# Core dumps
+core.*

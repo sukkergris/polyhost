@@ -1,6 +1,6 @@
 {
   "name": "polyhost-debian",
-  "dockerComposeFile": "docker-compose.yml",
+  "dockerComposeFile": "d-c.yml",
   "service": "dev",
   "shutdownAction": "none",
   "features": {
@@ -10,12 +10,8 @@
       "enableNonRootChildContainerUsage": true
     }
   },
-  "remoteUser": "root",
-  "mounts": [
-    "source=${localEnv:HOME}/.ssh,target=/root/.sshtemplate,type=bind,readonly,consistency=cached",
-    "source=continue-${localWorkspaceFolderBasename},target=/.continue,type=volume"
-  ],
-  "postCreateCommand": "bash ${containerWorkspaceFolder}/.devcontainer/debian/post-container-install.sh",
+  "remoteUser": "container-user",
+  "postCreateCommand": "bash .devcontainer/scripts/post-create.sh",
   "workspaceFolder": "/xyz",
   "customizations": {
     "vscode": {
@@ -39,7 +35,9 @@
         "IronGeek.vscode-env",
         "ms-dotnettools.csdevkit",
         "csharpier.csharpier-vscode",
-        "vscodevim.vim"
+        "vscodevim.vim",
+        "google.google-antigravity",
+        "esbenp.prettier-vscode"
       ],
       "settings": {
         "editor.insertSpaces": true,
