@@ -1,10 +1,11 @@
 # Base image from polyhost-devmachine (task mac:build:devcontainer-base-local).
-FROM polyhost-devcontainer:debian-local
+# FROM polyhost-devcontainer:debian-local
+FROM isuperman/polyhost-devcontainer:debian-0.0.1
 
 # shfmt formats shell scripts (lib-bash/, scripts/, .devcontainer/); paired with
 # the timonwong.shellcheck extension, which lints but does not format.
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    shfmt \
-    && rm -rf /var/lib/apt/lists/*
+  shfmt \
+  && rm -rf /var/lib/apt/lists/*
 USER container-user
