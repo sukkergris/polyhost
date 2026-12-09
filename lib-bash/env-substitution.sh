@@ -17,7 +17,7 @@ process_template() {
   fi
 
   # shellcheck disable=SC2016
-  envsubst '${DOMAIN} ${LIMIT_RATE} ${ASSET_EXPIRES}' < "${template}" > "${output}"
+  envsubst '${ADMIN_DOMAIN} ${MARKETING_DOMAIN} ${DOMAIN} ${LIMIT_RATE} ${ASSET_EXPIRES}' < "${template}" > "${output}"
   echo "Generated: ${output}"
 }
 

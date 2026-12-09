@@ -22,7 +22,10 @@ product. It's meant to be forked and adapted, not run as-is in production.
 
 Dev-only domains used by the stack: `p-admin.local`, `www.p-admin.local`,
 `squidex.p-admin.local`, `www.squidex.p-admin.local`, `p-marketing.local`,
-`www.p-marketing.local`.
+`www.p-marketing.local`. They are set in one place,
+[.devcontainer/debian/.env](.devcontainer/debian/.env) (`ADMIN_DOMAIN`,
+`MARKETING_DOMAIN`), which docker compose and `task startup:bootstrap` both read.
+nginx server blocks are `nginx/conf.d/*.conf.template` files rendered by bootstrap.
 
 ## Getting started
 
@@ -37,10 +40,10 @@ Once inside the devcontainer:
 
 ```sh
 task            # list available tasks
-task startup:one  # generate dev TLS certs, hosts entries, and render nginx config from templates
+task startup:bootstrap  # generate dev TLS certs, hosts entries, and render nginx config from templates
 ```
 
-`task startup:one` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh),
+`task startup:bootstrap` runs [scripts/bootstrap-development.sh](scripts/bootstrap-development.sh),
 which:
 - generates self-signed, Let's-Encrypt-shaped dev certificates under
   `development/letsencrypt/live/`,
@@ -76,7 +79,7 @@ you're not stuck ripping out someone else's stack choice. To add your own:
   content (see [.devcontainer/debian/d-c.yml](.devcontainer/debian/d-c.yml));
   drop your build output there, or change the mount to your build directory.
 - **Backend/API**: add your service to `docker-compose.yml`, then give it a
-  route in [nginx/conf.d/10-p-admin.local.conf](nginx/conf.d/10-p-admin.local.conf) —
+  route in [nginx/conf.d/10-admin.conf.template](nginx/conf.d/10-admin.conf.template) —
   there's a commented-out example location block showing the pattern already
   used for proxying to Squidex, plus a rate-limit zone in
   [nginx/includes/rate-limiting.conf](nginx/includes/rate-limiting.conf) ready to
@@ -84,7 +87,7 @@ you're not stuck ripping out someone else's stack choice. To add your own:
 - **Marketing site routing**: note that unlike `p-admin.local`, there's no
   `nginx/conf.d/*.conf` server block for `p-marketing.local` yet — only the
   compose bind-mount exists. Add one following the same pattern as
-  [10-p-admin.local.conf](nginx/conf.d/10-p-admin.local.conf) when you're
+  [10-admin.conf.template](nginx/conf.d/10-admin.conf.template) when you're
   ready to serve it.
 
 ## Known gaps / in-progress state

@@ -1,7 +1,7 @@
 # HTTP redirect
 server {
     listen 80;
-    server_name squidex.p-admin.local www.squidex.p-admin.local;
+    server_name squidex.${ADMIN_DOMAIN} www.squidex.${ADMIN_DOMAIN};
 
     location /.well-known/acme-challenge/ {
         root /var/www/letsencrypt_challenges;
@@ -17,10 +17,10 @@ server {
 # HTTPS Squidex
 server {
     listen 443 ssl;
-    server_name squidex.p-admin.local www.squidex.p-admin.local;
+    server_name squidex.${ADMIN_DOMAIN} www.squidex.${ADMIN_DOMAIN};
 
-    ssl_certificate /etc/letsencrypt/live/p-admin.local/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/p-admin.local/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/${ADMIN_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${ADMIN_DOMAIN}/privkey.pem;
     include /etc/nginx/includes/ssl-params.conf;
 
     client_max_body_size 200M;

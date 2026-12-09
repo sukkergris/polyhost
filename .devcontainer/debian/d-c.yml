@@ -38,12 +38,12 @@ services:
     networks:
       internal:
         aliases:
-          - p-admin.local
-          - www.p-admin.local
-          - p-marketing.local
-          - www.p-marketing.local
-          - squidex.p-admin.local
-          - www.squidex.p-admin.local
+          - ${ADMIN_DOMAIN}
+          - www.${ADMIN_DOMAIN}
+          - ${MARKETING_DOMAIN}
+          - www.${MARKETING_DOMAIN}
+          - squidex.${ADMIN_DOMAIN}
+          - www.squidex.${ADMIN_DOMAIN}
     ports:
       - "80:80"
       - "443:443"
@@ -66,6 +66,8 @@ services:
       - '8376:5000'
     environment:
       ASPNETCORE_URLS: http://+:5000
+      URLS__BASEURL: https://squidex.${ADMIN_DOMAIN}
+      IDENTITY__ALLOWEDORIGINS: https://${ADMIN_DOMAIN};https://${MARKETING_DOMAIN}
     env_file:
       - ../../env/mongo.env
       - ../../env/squidex.env
