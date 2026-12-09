@@ -1,7 +1,7 @@
 # PLAN: Add Yarp token-relay proxy in front of Squidex
 
-Status: approved, implementation in progress
-Date: 2026-08-20
+Status: reconsidered 2026-12-09, see "Alternatives and decision" below. Implement Yarp only if the cheaper options don't cover the need.
+Date: 2026-08-20 (revised 2026-12-09)
 
 ## Context
 
@@ -13,7 +13,123 @@ The user asked to add Yarp "to handle login" to this template since Squidex is t
 
 The user explicitly chose to ship this as a real service (not just document the pattern), accepting that it's a deliberate, narrow exception to "no prescribed backend framework" — scoped only to Squidex auth-relay. The existing, unrelated `/api/` extension point in nginx (for a future backend in whatever framework) stays untouched and framework-agnostic. Supporting evidence this is a natural fit, not scope creep: `.dockerignore` already has a dangling `# Dockerfile.api-cs` comment and ignores `appsettings.*.json` — a leftover sign this project's lineage always assumed a .NET piece would eventually exist here.
 
-## Approach
+## Alternatives and decision (2026-12-09)
+
+Three ways to let a frontend read Squidex content through nginx without holding Squidex credentials, cheapest first. The choice of edge proxy (nginx or Traefik) does not change this list: neither can fetch and refresh an OAuth token on its own (nginx can with njs, see option B).
+
+### Security rule for all three options
+
+Whatever identity ends up on requests to `/cms/` is effectively granted **to everyone on the internet**, because `/cms/` is publicly routed. The Squidex client (anonymous or token-relayed) must therefore have a role with **read-only** permissions on exactly the schemas that are meant to be public. Never reuse an admin or editor client for this.
+
+### Option A: anonymous access in Squidex (preferred)
+
+Squidex can serve requests without a token by giving a client anonymous access in the app's settings (*Settings → Clients*). Anonymous requests get that client's role. Squidex' own permission model then decides what is readable, which is where that decision belongs.
+
+- **Code needed:** none. The existing `/cms/` location in [10-admin.conf.template](../../nginx/conf.d/10-admin.conf.template) already proxies straight to Squidex.
+- **Setup:** create a dedicated client (e.g. `public-read`), enable anonymous access on it, give it a read-only role covering only the public schemas.
+- **Verify:** `curl -i https://p-admin.local/cms/api/content/<app>/<schema>` without an `Authorization` header returns `200`. A write (`POST`/`PUT`) to the same path returns `401`/`403`.
+- **Check before relying on it:** confirm the exact name and scope of the anonymous-access setting in Squidex 7's admin UI. It may apply to the content API only and not to every API endpoint.
+
+The project owner has confirmed that anonymous access is acceptable for nearly all of the Squidex API, since Squidex' own permission setup protects the data. Option A is therefore the default. Options B and C only matter for the part that must *not* be anonymous.
+
+### Option B: token relay in nginx with njs
+
+If some endpoints need a token, nginx itself can do the `client_credentials` exchange with the njs module: `ngx.fetch` calls the token endpoint, `js_shared_dict_zone` caches the token across workers, and `auth_request` + `auth_request_set` put it on the proxied request. No extra service.
+
+Sketch (untested):
+
+`nginx/nginx.conf`:
+
+```nginx
+load_module modules/ngx_http_js_module.so;
+
+# nginx strips environment variables from its workers unless listed here.
+# Without these lines process.env is empty in njs and the token request
+# silently sends an empty client_id.
+env SQUIDEX_CLIENT_ID;
+env SQUIDEX_CLIENT_SECRET;
+
+http {
+    js_import squidex from /etc/nginx/njs/squidex.js;
+    # One timeout for the whole zone, not per entry: keep it below the
+    # expires_in Squidex returns, or nginx will send expired tokens.
+    js_shared_dict_zone zone=tokens:1m timeout=50m;
+    # ...
+}
+```
+
+`nginx/conf.d/10-admin.conf.template`, for the location(s) that need a token:
+
+```nginx
+location /cms/ {
+    auth_request /_squidex_token;
+    auth_request_set $squidex_token $sent_http_x_token;
+
+    rewrite ^/cms/(.*)$ /$1 break;
+    proxy_pass $squidex_upstream;
+    proxy_http_version 1.1;
+    include /etc/nginx/includes/proxy-params.conf;
+    proxy_set_header Authorization "Bearer $squidex_token";
+}
+
+location = /_squidex_token {
+    internal;
+    js_content squidex.token;
+}
+```
+
+`nginx/njs/squidex.js`:
+
+```js
+async function token(r) {
+  const dict = ngx.shared.tokens;
+  let t = dict.get('squidex');
+  if (!t) {
+    const body = 'grant_type=client_credentials'
+      + '&client_id=' + encodeURIComponent(process.env.SQUIDEX_CLIENT_ID)
+      + '&client_secret=' + encodeURIComponent(process.env.SQUIDEX_CLIENT_SECRET)
+      + '&scope=squidex-api';
+    // Use the same host as $squidex_upstream (platform-squidex:5000 after
+    // the edge/platform split, see PLAN.EdgeAndPlatform.md).
+    const res = await ngx.fetch('http://squidex:5000/identity-server/connect/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    if (!res.ok) {
+      ngx.log(ngx.ERR, 'squidex token request failed: ' + res.status);
+      r.return(502);
+      return;
+    }
+    t = (await res.json()).access_token;
+    dict.set('squidex', t);
+  }
+  r.headersOut['X-Token'] = t;
+  r.return(204); // auth_request treats any 2xx as "allowed"
+}
+
+export default { token };
+```
+
+Things to know before choosing B:
+
+- **Image:** `nginx:1.31.0-alpine-slim` does not ship njs. Switch the nginx service to `nginx:1.31.0-alpine` and check that `ngx_http_js_module.so` exists under `/usr/lib/nginx/modules/`.
+- **Secrets:** pass `SQUIDEX_CLIENT_ID`/`SQUIDEX_CLIENT_SECRET` to the nginx service via its own `env_file` (e.g. `env/nginx-squidex.env`, gitignored outside dev).
+- **Where the secret lives:** in the edge, the internet-facing proxy shared by every site. Acceptable only because the client is read-only (see the security rule). After the split in [PLAN.EdgeAndPlatform.md](PLAN.EdgeAndPlatform.md) it also means app-specific logic lives in the shared edge.
+- **njs is not Node:** a subset of JavaScript, no npm, debugging via `ngx.log` and the error log. Fine for ~30 lines, not for growing logic.
+- **Verify:** `curl -i https://p-admin.local/cms/<protected-path>` returns `200`, and the nginx error log shows one token fetch per timeout period, not one per request.
+
+### Option C: Yarp (this plan's original approach)
+
+A dedicated service in the platform stack (`platform-yarp` on the edge network after the split). Choose it when the relay has to grow into a small API: filtering which schemas or methods pass, response caching, or custom endpoints. It keeps the secret out of the edge, at the cost of an extra .NET service to build, run and patch. The approach below remains valid for that case.
+
+### Decision
+
+1. Start with **A** for everything that can be public.
+2. If a non-anonymous part remains and the need is only "attach a token": **B**.
+3. Only if that part needs real logic: **C**.
+
+## Approach (option C)
 
 Add a new root-level `yarp/` directory (sibling to `nginx/`, `lib-bash/`, `frontend/`) containing a minimal ASP.NET Core project using the `Yarp.ReverseProxy` NuGet package, wired into the devcontainer compose stack and nginx.
 
