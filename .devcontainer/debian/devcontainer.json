@@ -37,7 +37,8 @@
         "csharpier.csharpier-vscode",
         "vscodevim.vim",
         "google.google-antigravity",
-        "esbenp.prettier-vscode"
+        "esbenp.prettier-vscode",
+        "saoudrizwan.claude-dev"
       ],
       "settings": {
         "editor.insertSpaces": true,

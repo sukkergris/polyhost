@@ -1,6 +1,6 @@
 # Base image from polyhost-devmachine (task mac:build:devcontainer-base-local).
 # FROM polyhost-devcontainer:debian-local
-FROM isuperman/polyhost-devcontainer:debian-0.0.1
+FROM isuperman/polyhost-devcontainer:debian-0.0.2
 
 # shfmt formats shell scripts (lib-bash/, scripts/, .devcontainer/); paired with
 # the timonwong.shellcheck extension, which lints but does not format.
