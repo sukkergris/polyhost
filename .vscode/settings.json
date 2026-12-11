@@ -6,5 +6,16 @@
         "source.organizeImports": "explicit",
         "source.fixAll": "explicit"
       }
-    }
+    },
+    "cSpell.words": [
+      "avahi",
+      "curle",
+      "deploye",
+      "envsubst",
+      "getent",
+      "mdns",
+      "proxier",
+      "stackens",
+      "whitelisten"
+    ]
 }
