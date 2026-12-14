@@ -2,7 +2,7 @@
 # Runs once per container creation (devcontainer.json postCreateCommand).
 set -u
 
-git config --global --add safe.directory $PWD
+git config --global --add safe.directory "$PWD"
 
 # VS Code forwards the host SSH agent automatically; only seed GitHub's host key.
 mkdir -p "$HOME/.ssh"
@@ -12,4 +12,4 @@ if ! ssh-keygen -F github.com >/dev/null 2>&1; then
   chmod 644 "$HOME/.ssh/known_hosts" 2>/dev/null || true
 fi
 
-bash $PWD/.devcontainer/scripts/install-global-npm-tools.sh || echo "WARNING: npm tools install failed" >&2
+bash "$PWD/.devcontainer/scripts/install-global-npm-tools.sh" || echo "WARNING: npm tools install failed" >&2

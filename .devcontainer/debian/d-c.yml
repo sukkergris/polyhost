@@ -88,12 +88,12 @@ services:
       dockerfile: Dockerfile.playwright
     profiles: [playwright]
     volumes:
-      - ../..:/xyz
+      - ../..:${WORKSPACE_DIR}
     ports:
       - "6080:6080"
     networks:
       - internal
-    working_dir: /xyz
+    working_dir: ${WORKSPACE_DIR}
     command: sleep infinity
 
   mailpit:
