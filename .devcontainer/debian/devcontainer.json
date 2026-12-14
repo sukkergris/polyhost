@@ -11,8 +11,8 @@
     }
   },
   "remoteUser": "container-user",
+  "workspaceFolder": "${localWorkspaceFolder}",
   "postCreateCommand": "bash .devcontainer/scripts/post-create.sh",
-  "workspaceFolder": "/xyz",
   "customizations": {
     "vscode": {
       "extensions": [
