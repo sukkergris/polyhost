@@ -85,10 +85,15 @@ Vi bruger `include:`, fordi `stacks/platform/compose.yml` skal kunne køre alene
 
 Din devcontainer bruger featuren `docker-outside-of-docker`. Det betyder, at `docker`-kommandoen i devcontaineren taler med **hostens** Docker-daemon. Bind mounts bliver derfor løst på **hosten**, ikke i devcontaineren.
 
-- `../../nginx` i en compose-fil, som VS Code starter fra hosten → peger på dit rigtige repo på hosten. ✅
-- `docker compose -f stacks/edge/compose.yml up` kørt *inde fra* devcontaineren → stien bliver `/xyz/nginx`, og den findes ikke på hosten. Docker opretter så en tom mappe, og nginx starter uden konfiguration. ❌
+Det er løst ved, at repoet er mountet på **samme absolutte sti** i devcontaineren som på hosten (`WORKSPACE_DIR` i [.env](../../.devcontainer/debian/.env)). Se [PLAN.SameHostPath.md](PLAN.SameHostPath.md) for baggrunden.
 
-Tommelfingerregel: **i dev starter VS Code det hele via `d-c.yml`.** Kommandoer som `config`, `ps`, `logs`, `exec` og `restart` er fine inde fra devcontaineren, da de ikke opretter mounts. Har du brug for `up` på en enkelt stack, så kør den fra en terminal på hosten. (Der findes en workaround med `${LOCAL_WORKSPACE_FOLDER}`, men gem den, til du har brug for den.)
+- `../../nginx` i en compose-fil giver `/home/theodor/Code/polyhost/polyhost/nginx`, uanset om compose kører på hosten eller i devcontaineren. Den sti findes på hosten. ✅
+- Du kan derfor køre `docker compose -f stacks/edge/compose.yml up` direkte inde fra devcontaineren.
+
+To ting skal du stadig passe på:
+
+- **Absolutte stier i `.env` er altid hostens stier.** Brug relative stier i compose-filer, hvor du kan.
+- **Kør ikke `up` på hele `d-c.yml` inde fra devcontaineren.** Den indeholder også `dev`, altså containeren du sidder i. Navngiv servicen (`up -d nginx`). Når stacks er delt op, forsvinder problemet, fordi `edge` og `platform` ikke indeholder `dev`.
 
 ### 2.6 Dit vigtigste værktøj: `docker compose config`
 
@@ -217,7 +222,7 @@ Fjern de tre services fra `d-c.yml` (endnu ikke `include` dem, det kommer i fase
 
 **Hvorfor skal squidex på edge?** Fordi nginx proxier til den. Squidex kalder desuden sin egen `URLS__BASEURL` (`https://squidex.p-admin.local`) fra sin egen container under login. For at det virker, skal navnet slås op til nginx, og det sker via nginx' aliases på edge (fase 3).
 
-**Verificér (fra hosten, se 2.5):**
+**Verificér:**
 
 ```bash
 docker compose -f stacks/platform/compose.yml config | grep -A3 BASEURL
@@ -469,7 +474,7 @@ Når demo virker, er det her hele opskriften. Kopiér den ind i README, når du 
 | Svarer *nogle gange* forkert | to services med samme navn/alias på edge | `docker network inspect polyhost-edge` → se containerlisten |
 | nginx vil ikke starte | ugyldig konfiguration, manglende cert eller urørt `${VAR}` | `nginx -t`, `grep '\${' nginx/conf.d/*.conf` |
 | `${X}` tom i containeren | `.env` blev ikke læst for den fil | `docker compose ... config` |
-| nginx har tom `/etc/nginx` | `up` er kørt inde fra devcontaineren (2.5) | kør `up` fra hosten eller via VS Code |
+| nginx har tom `/etc/nginx` | kildestien findes ikke på hosten, f.eks. forkert `WORKSPACE_DIR` eller en absolut sti fra `.env` (2.5) | `docker compose ... config`, og tjek `source:` på hosten |
 | Mongo er "tom" | volume er omdøbt | `docker volume ls`, sammenlign med fase 0 |
 | Squidex-login looper/fejler | `URLS__BASEURL` kan ikke nås fra squidex-containeren | `docker compose exec squidex getent hosts squidex.p-admin.local` → skal give nginx' IP |
 

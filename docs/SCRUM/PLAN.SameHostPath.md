@@ -98,5 +98,5 @@ Problemet forsvinder, når stacks er delt op, fordi `edge` og `platform` ikke in
 
 - [x] Konfigurationen i afsnit 3 er lavet
 - [ ] Verifikationen i afsnit 4 er gennemført efter rebuild
-- [ ] Afsnit 2.5 i [PLAN.EdgeAndPlatform.md](PLAN.EdgeAndPlatform.md) er opdateret: "kør `up` fra hosten" gælder ikke længere
-- [ ] [CLAUDE.md](../../CLAUDE.md) siger ikke længere, at repoet mountes på `/xyz`
+- [x] Afsnit 2.5 i [PLAN.EdgeAndPlatform.md](PLAN.EdgeAndPlatform.md) er opdateret: "kør `up` fra hosten" gælder ikke længere
+- [x] [CLAUDE.md](../../CLAUDE.md) siger ikke længere, at repoet mountes på `/xyz`
