@@ -176,6 +176,10 @@ stacks/
     compose.yml          ← lokal kopi af polyhost-server's platform (mongo, squidex, mailpit)
   site/
     compose.yml          ← kundens stack: web (nginx). Det, skabelonen leverer.
+    compose.dev.yml      ← kun dev: bind mounts ovenpå, så du kan rette live (fase 7)
+build/
+  compose.yml            ← bygger ${STACK_NAME}-web og lægger det på Docker Hub (fase 7)
+  web.Dockerfile         ← multi-stage: ét stage per subsite → nginx med alle subsites
 nginx/
   edge/                  ← konfiguration til edge: TLS, sikkerhed, ét server-blok per domæne
     nginx.conf, conf.d/, includes/, ssl/, mime.types …
@@ -424,6 +428,8 @@ networks:
 ```
 
 Bemærk, at hele `frontend/` er mountet. Så kræver et nyt subsite ingen ændring i compose.
+
+Bind mounts fra repoet er en mellemstation. polyhost-server skal køre et image, ikke filer fra et repo. I fase 7 bliver `web` bygget som image, og bind mounts flytter til en dev-fil.
 
 Generér konfigurationen (`task startup:bootstrap` på hosten). [env-substitution.sh](../../lib-bash/env-substitution.sh) finder alle `*.template` under `nginx/` rekursivt, så `nginx/web/conf.d/` kommer med af sig selv. Start så kun site:
 
@@ -675,7 +681,172 @@ Når opskriften virker, så kopiér trin 1–8 ind i README, under "Extending th
 
 ---
 
-## Fase 7 — Fejlfinding (tag den med i baghovedet)
+## Fase 7 — Byg image til kundens stack
+
+**Mål:** polyhost-server kan køre kundens stack ud fra et image på Docker Hub, uden adgang til repoet. I dev retter du stadig live.
+
+Indtil nu har `web` fået `frontend/` og `nginx/web/` via bind mounts. Det virker kun, hvor repoet ligger. Nu deles det i tre:
+
+| Fil | Opgave | Kører hvor |
+| --- | --- | --- |
+| `build/compose.yml` | **bygger** image og lægger det på Docker Hub | på din maskine eller i CI |
+| `stacks/site/compose.yml` | **kører** image, ingen `build:`, ingen bind mounts | polyhost-server og dev |
+| `stacks/site/compose.dev.yml` | lægger bind mounts **ovenpå**, så du kan rette live | kun dev |
+
+At bygge og at køre er to forskellige handlinger. Derfor har polyhost-server aldrig brug for en build-kontekst eller for repoet, kun for `stacks/site/compose.yml` og en env-fil.
+
+### 7.1 Docker Hub: offentligt betyder offentligt
+
+Du bruger den gratis udgave af Docker Hub, så alle images er **offentlige**. Alle kan hente dem og se hvert lag, også lag, du har overskrevet i et senere trin i Dockerfilen. Statiske frontends er offentlige alligevel, så det er fint, men:
+
+- **Kopiér aldrig `env/`, `.env`, certifikater eller nøgler ind i et image.** Det gælder også midlertidigt i et build-stage.
+- Lav en `.dockerignore` i roden, der som udgangspunkt udelukker alt og kun lukker det ind, som image skal bruge:
+
+  ```text
+  # .dockerignore: alt er udelukket, undtagen det, image skal bruge
+  *
+  !frontend/
+  !nginx/web/
+  ```
+
+- Gratis brugere har en grænse for, hvor mange gange de må hente images i timen. Log polyhost-server ind på Docker Hub (`docker login`), så grænsen er højere end for anonyme kald.
+
+### 7.2 Dockerfile
+
+`build/web.Dockerfile`:
+
+```dockerfile
+# Ét build-stage per subsite. I dag er der kun index.html, så de kopierer bare.
+FROM node:22-alpine AS admin
+WORKDIR /src
+COPY frontend/admin/ .
+# RUN npm ci && npm run build        ← når admin får build-værktøjer (se frontend/NPM.Security.Readme.md)
+
+FROM node:22-alpine AS marketing
+WORKDIR /src
+COPY frontend/marketing/ .
+
+FROM nginx:1.31.0-alpine-slim
+COPY nginx/web/ /etc/nginx/
+COPY --from=admin     /src/ /usr/share/nginx/html/admin/
+COPY --from=marketing /src/ /usr/share/nginx/html/marketing/
+```
+
+Det giver **ét image for alle subsites**, og det passer med kontrakten i 1.2: én service per kunde. Når et subsite får build-værktøjer, kopierer det sidste trin `dist/` (eller hvad det nu hedder) i stedet for hele `/src/`, så `node_modules` ikke kommer med.
+
+### 7.3 Skabelonerne genereres i containeren, ikke på hosten
+
+Et image kan ikke vente på, at `task startup:bootstrap` kører på polyhost-server. Heldigvis gør nginx-image det selv: ved opstart kører den `envsubst` på alle `/etc/nginx/templates/*.template` og skriver resultatet til `/etc/nginx/conf.d/`. Det gælder også `-alpine-slim` (tjekket: `/docker-entrypoint.d/20-envsubst-on-templates.sh` findes, og det samme gør `envsubst`).
+
+Flyt derfor web's skabeloner:
+
+```bash
+git mv nginx/web/conf.d/*.template nginx/web/templates/
+```
+
+Og giv `web` domænerne som miljøvariabler i `stacks/site/compose.yml`:
+
+```yaml
+    environment:
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?}
+      MARKETING_DOMAIN: ${MARKETING_DOMAIN:?}
+```
+
+Scriptet erstatter kun variabler, der faktisk er sat i containerens miljø. `$host` og `$request_uri` bliver derfor stående. Whitelist-fælden fra 4.4 forsvinder altså for web, men den gælder stadig for edge, som du fortsat genererer på hosten.
+
+**Forudsig først, test bagefter:** Bootstrap-scriptet finder alle `*.template` under `nginx/` rekursivt. Hvad sker der med `nginx/web/templates/` næste gang, du kører `task startup:bootstrap`? Er det et problem? (Hint: hvor ender filerne, og hvem læser dem?)
+
+### 7.4 Build-compose
+
+`build/compose.yml`:
+
+```yaml
+# Bygger kundens web-image. Kør:  docker compose -f build/compose.yml --env-file .devcontainer/debian/.env build
+name: ${STACK_NAME:?}-build
+
+services:
+  web:
+    image: ${DOCKERHUB_USER:?}/${STACK_NAME:?}-web:${TAG:?}
+    build:
+      context: ..                  # repo-roden, så .dockerignore i roden gælder
+      dockerfile: build/web.Dockerfile
+```
+
+Tilføj `DOCKERHUB_USER` i `.env`. `TAG` skal være **uforanderlig**: brug git-commit (`TAG=$(git rev-parse --short HEAD)`), ikke `latest`. Med `latest` kan du ikke se, hvilken version polyhost-server kører, og du kan ikke rulle tilbage til den forrige.
+
+Læg det i [Taskfile.yml](../../Taskfile.yml), så `TAG` altid bliver sat ens:
+
+```yaml
+  build:web:
+    vars:
+      TAG: { sh: git rev-parse --short HEAD }
+    cmds:
+      - TAG={{.TAG}} docker compose -f build/compose.yml --env-file .devcontainer/debian/.env build
+      - TAG={{.TAG}} docker compose -f build/compose.yml --env-file .devcontainer/debian/.env push
+```
+
+**Læg mærke til:** `context: ..` er relativ til `build/`, altså repo-roden. `dockerfile:` er relativ til konteksten, ikke til compose-filen. Det er de to stier, der oftest bliver forkerte. Tjek med `config`.
+
+### 7.5 Kør image, og læg dev ovenpå
+
+`stacks/site/compose.yml` skifter bind mounts ud med image:
+
+```yaml
+services:
+  web:
+    image: ${DOCKERHUB_USER:?}/${STACK_NAME:?}-web:${TAG:?}
+    environment:
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?}
+      MARKETING_DOMAIN: ${MARKETING_DOMAIN:?}
+    networks:
+      edge:
+        aliases:
+          - ${STACK_NAME:?}-web
+    restart: unless-stopped
+```
+
+`stacks/site/compose.dev.yml` lægger bind mounts ovenpå, så du ikke skal bygge for hver ændring:
+
+```yaml
+services:
+  web:
+    volumes:
+      - ../../frontend/:/usr/share/nginx/html:ro
+      - ../../nginx/web/templates/:/etc/nginx/templates:ro
+```
+
+Og `include:` i `d-c.yml` fletter de to filer. `path` må gerne være en liste:
+
+```yaml
+include:
+  - path:
+      - ../../stacks/site/compose.yml
+      - ../../stacks/site/compose.dev.yml
+    env_file: .env
+```
+
+I dev sætter du `TAG=dev` i `.env` og bygger én gang lokalt (`docker compose -f build/compose.yml ... build` uden `push`). Det image bliver kun brugt som fundament. Indholdet kommer fra dine bind mounts.
+
+**Forudsig først, test bagefter:**
+
+1. Hvorfor mounter `compose.dev.yml` kun `templates/` og ikke hele `nginx/web/` på `/etc/nginx`, som i fase 3? (Hint: hvor skriver scriptet fra 7.3 sine genererede filer, og hvad betyder `:ro`?)
+2. Bliver bind mounts fra `compose.dev.yml` faktisk flettet ind via `include:`? Kør `config`, og se på `volumes:` under `web`.
+3. Du retter `nginx/web/includes/proxy-params.conf`. Kommer ændringen med i dev uden at bygge? Og i produktion?
+
+**Verificér:**
+
+```bash
+task build:web
+docker run --rm --entrypoint ls "$DOCKERHUB_USER/demo-web:$TAG" /usr/share/nginx/html     # admin marketing
+docker run --rm --entrypoint sh "$DOCKERHUB_USER/demo-web:$TAG" -c 'ls -a / /etc/nginx'  # ingen env/ eller .env
+curl -kI https://p-admin.local                                                          # som i fase 0
+```
+
+Og på Docker Hub: åbn image's side, og se lagene. Står der noget, du ikke ville vise en fremmed?
+
+---
+
+## Fase 8 — Fejlfinding (tag den med i baghovedet)
 
 | Symptom | Mest sandsynlige årsag | Sådan tjekker du |
 | --- | --- | --- |
@@ -686,12 +857,14 @@ Når opskriften virker, så kopiér trin 1–8 ind i README, under "Extending th
 | nginx vil ikke starte | ugyldig konfiguration, manglende cert eller urørt `${VAR}` | `nginx -t`, `grep -rn '\${' nginx/*/conf.d/*.conf` |
 | `${X}` tom i containeren | `.env` blev ikke læst for den fil | `docker compose ... config` |
 | nginx har tom `/etc/nginx` | kildestien findes ikke på hosten, f.eks. forkert `WORKSPACE_DIR`, en absolut sti fra `.env` (2.5) eller en sti, der ikke blev rettet efter flytningen til `nginx/edge/` | `docker compose ... config`, og tjek `source:` på hosten |
+| Ændring i frontend vises ikke i dev | `compose.dev.yml` blev ikke flettet ind, så web kører image's egne filer | `docker compose ... config`, se `volumes:` under `web` |
+| Hemmelighed i offentligt image | `.dockerignore` lukker for meget ind | `docker run --rm --entrypoint sh <image> -c 'ls -a /'`, og se lagene på Docker Hub |
 | Mongo er "tom" | volume er omdøbt | `docker volume ls`, sammenlign med fase 0 |
 | Squidex-login looper/fejler | `URLS__BASEURL` kan ikke nås fra squidex-containeren | `docker compose exec squidex getent hosts squidex.p-admin.local` → skal give edge-nginx' IP |
 
 ---
 
-## Fase 8 — Senere: produktion i polyhost-server
+## Fase 9 — Senere: produktion i polyhost-server
 
 Behandl dette som pejlemærker, ikke som en opskrift. Det er et separat forløb i polyhost-server.
 
@@ -702,7 +875,8 @@ Behandl dette som pejlemærker, ikke som en opskrift. Det er et separat forløb 
   docker compose -f stacks/site/compose.yml --env-file /etc/polyhost/kunde-a.env up -d
   ```
 
-  Her gælder `name: ${STACK_NAME}`, så hver kunde kan opdateres for sig. `nginx/web/` og `frontend/` følger med kundens repo.
+  Her gælder `name: ${STACK_NAME}`, så hver kunde kan opdateres for sig. polyhost-server har kun brug for `stacks/site/compose.yml` og en env-fil. Alt andet ligger i image på Docker Hub (fase 7).
+- **Udrulning:** byg og læg image på Docker Hub med `task build:web`, ret `TAG` i kundens env-fil på polyhost-server, og kør `up -d` igen. Rul tilbage ved at sætte den forrige `TAG`. Det er derfor, `TAG` skal være git-commit og ikke `latest`.
 - **Ny kunde i polyhost-server:** et unikt `STACK_NAME`, en app i den fælles Squidex, domæner i edge (server-blokke, certifikater) og domænerne i Squidex' `IDENTITY__ALLOWEDORIGINS`.
 - **Rigtige certifikater:** en `certbot`-container i polyhost-server's edge, der bruger HTTP-01 via den challenge-location, du allerede har, og kører `nginx -s reload` efter fornyelse. Det erstatter det ødelagte [scripts/certs/](../../scripts/certs/) (se README's Known gaps).
 - **Ingen porte uden for edge.** I dag udgiver squidex `8376` og mailpit `8125`. Det er fint i dev, men i produktion har kun edge `ports:`.
@@ -727,5 +901,7 @@ Behandl dette som pejlemærker, ikke som en opskrift. Det er et separat forløb 
 - [ ] edge starter, selvom både platform og site er stoppet
 - [ ] `https://p-marketing.local` virker (det gjorde det ikke før)
 - [ ] `blog`-subsitet svarer på `https://p-blog.local`, og opskriften står i README
+- [ ] `task build:web` bygger `${STACK_NAME}-web:<git-commit>` og lægger det på Docker Hub, og image indeholder ingen hemmeligheder
+- [ ] `stacks/site/compose.yml` har ingen `build:` og ingen bind mounts; dev får dem fra `compose.dev.yml`
 - [ ] [CLAUDE.md](../../CLAUDE.md)s afsnit "Architecture" og README beskriver `stacks/` og `nginx/edge` + `nginx/web` i stedet for ét compose-projekt og én `nginx/`
-- [ ] Dine svar på øvelserne i fase 3 og fase 5 står i dette dokument
+- [ ] Dine svar på øvelserne i fase 3, 5 og 7 står i dette dokument
