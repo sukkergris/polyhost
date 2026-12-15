@@ -1,7 +1,7 @@
 # PLAN: Samme sti i devcontaineren som på hosten
 
-Status: konfiguration færdig, mangler rebuild og verifikation
-Dato: 2026-12-14
+Status: færdig
+Dato: 2026-12-14, verificeret 2026-12-15
 
 Dette dokument beskriver, hvorfor repoet skal mountes på **samme absolutte sti** i devcontaineren som på hosten, hvad der allerede er gjort, og hvad der mangler. Når det er færdigt, er afsnit 2.5 i [PLAN.EdgeAndPlatform.md](PLAN.EdgeAndPlatform.md) ikke længere nødvendigt.
 
@@ -44,7 +44,7 @@ Prisen er, at stien er hardcodet. Det er fint, så længe `thinkpad` og `tardis`
 
 ## 3. Status lige nu
 
-Konfigurationen er på plads. Det, der mangler, er rebuild og verifikation (afsnit 4).
+Konfigurationen er på plads, og verifikationen i afsnit 4 er gennemført.
 
 - [x] `workspaceFolder` er `${localWorkspaceFolder}` i [devcontainer.json](../../.devcontainer/debian/devcontainer.json), og `workspaceMount` er fjernet (afsnit 2.1)
 - [x] `containerEnv` med `/root`-stier er fjernet. Den var kopieret fra polyhost-server, hvor man er `root`, og ville have overskrevet `GH_CONFIG_DIR` i d-c.yml.
@@ -97,6 +97,6 @@ Problemet forsvinder, når stacks er delt op, fordi `edge` og `platform` ikke in
 ## Hvornår du er færdig
 
 - [x] Konfigurationen i afsnit 3 er lavet
-- [ ] Verifikationen i afsnit 4 er gennemført efter rebuild
+- [x] Verifikationen i afsnit 4 er gennemført efter rebuild (2026-12-15). `gh auth status` er ikke testet, fordi der endnu ikke er logget ind i volumet `polyhost-gh`. Kør `gh auth login` én gang, når du får brug for det.
 - [x] Afsnit 2.5 i [PLAN.EdgeAndPlatform.md](PLAN.EdgeAndPlatform.md) er opdateret: "kør `up` fra hosten" gælder ikke længere
 - [x] [CLAUDE.md](../../CLAUDE.md) siger ikke længere, at repoet mountes på `/xyz`

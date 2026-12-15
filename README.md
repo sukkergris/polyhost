@@ -34,7 +34,9 @@ This project is meant to be opened in the devcontainer defined under
 `polyhost-debian`). It builds `FROM polyhost-devcontainer:debian-local` —
 a base image built *outside* this repo (see
 [Dockerfile.polyhost](.devcontainer/debian/Dockerfile.polyhost)) — and mounts
-the repo at `/xyz`.
+the repo at the same absolute path as on the host (`WORKSPACE_DIR` in
+[.devcontainer/debian/.env](.devcontainer/debian/.env), which must match the
+folder you open in VS Code).
 
 Bootstrap runs on the **host**, not inside the devcontainer, because it
 touches the host's trust store and hosts file. It needs
