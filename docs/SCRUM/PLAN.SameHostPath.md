@@ -26,7 +26,7 @@ Med samme sti virker **relative** stier i compose ens, uanset om compose kører 
 
 ### 2.1 `workspaceMount` virker ikke med compose
 
-`workspaceMount` i `devcontainer.json` virker kun for devcontainere, der bygger på et image eller en Dockerfile, f.eks. `host-replica` i polyhost-server. Med `dockerComposeFile` bliver den **ignoreret uden fejl**. Mounten skal stå i compose-filen ([d-c.yml](../../.devcontainer/debian/d-c.yml)).
+`workspaceMount` i `devcontainer.json` virker kun for devcontainere, der bygger på et image eller en Dockerfile, f.eks. `host-replica` i polyhost-server. Med `dockerComposeFile` bliver `workspaceMount` **ignoreret uden fejl**. Mounten skal stå i compose-filen ([d-c.yml](../../.devcontainer/debian/d-c.yml)).
 
 `workspaceFolder` virker derimod fint med compose. Den bestemmer kun, hvilken mappe VS Code åbner.
 
