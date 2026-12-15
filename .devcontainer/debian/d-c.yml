@@ -12,6 +12,7 @@ services:
       core: 0 # ingen core dumps i workspace ved crash
     env_file: ".env"
     environment:
+      p: ${WORKSPACE_DIR:?Set WORKSPACE_DIR in .env}
       GH_CONFIG_DIR: /home/container-user/.gh
       HISTFILE: /home/container-user/.zsh-history/.zsh_history
     volumes:
