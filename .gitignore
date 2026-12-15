@@ -329,3 +329,6 @@ nginx/conf.d/50-squidex.conf
 
 ## Local snapshots for comparing before/after (see docs/SCRUM/PLAN.EdgeAndPlatform.md)
 /development/snapshots/
+
+## Throwaway nginx lab (see docs/SCRUM/PLAN.LearnNginxEnvsubst.md)
+/development/nginx-lab/
