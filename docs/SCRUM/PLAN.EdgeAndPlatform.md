@@ -133,14 +133,17 @@ Vi lader `nginx/`, `env/` og `frontend/` blive i roden. Det giver færre ændrin
 **Mål:** at vide, hvordan "virker" ser ud, før du ændrer noget.
 
 ```bash
-docker compose -f .devcontainer/debian/d-c.yml config > /tmp/before.yml
-docker network ls
-docker volume ls | grep polyhost
-curl -kI https://p-admin.local
-curl -kI https://squidex.p-admin.local
+mkdir -p development/snapshots
+docker compose -f .devcontainer/debian/d-c.yml config > development/snapshots/before.yml
+docker network ls > development/snapshots/networks-before.txt
+docker volume ls | grep polyhost > development/snapshots/volumes-before.txt
+curl -kI https://p-admin.local          | tee development/snapshots/curl-admin-before.txt
+curl -kI https://squidex.p-admin.local  | tee development/snapshots/curl-squidex-before.txt
 ```
 
-Gem outputtet. Efter hver fase skal de samme `curl`-kald give samme svar.
+Efter hver fase skal de samme `curl`-kald give samme svar.
+
+**Hvorfor ikke `/tmp`?** Inde i devcontaineren forsvinder `/tmp`, når du laver rebuild i fase 4, og det er netop dér, du skal diffe mod øjebliksbilledet. `development/snapshots/` ligger i repoet, som er mountet fra hosten, så filerne overlever. Mappen står i `.gitignore`.
 
 **Læg mærke til:** Volumes som `polyhost-dev-mongo-data` har et eksplicit `name:` i [d-c.yml](../../.devcontainer/debian/d-c.yml). Det er derfor, dine data overlever, når services flytter til et andet projekt. **Behold de navne præcis som de er.** Hvis du omdøber dem, starter Mongo med en tom database (de gamle data findes stadig, men du ser dem ikke).
 
@@ -341,7 +344,7 @@ Fjern det gamle `internal`-netværk, når intet bruger det længere.
 
 Svarene på 1 og 3 kan variere mellem Compose-versioner. Derfor står de som øvelser og ikke som fakta. Skriv det, du finder ud af, ind i dette dokument.
 
-**Verificér:** Rebuild devcontaineren fra VS Code, og gentag alle `curl`-kald fra fase 0. Diff gerne `config` med `/tmp/before.yml`. De services, der er tilbage, skal se ens ud, bortset fra netværk og stier.
+**Verificér:** Rebuild devcontaineren fra VS Code, og gentag alle `curl`-kald fra fase 0. Diff gerne `config` med `development/snapshots/before.yml`. De services, der er tilbage, skal se ens ud, bortset fra netværk og stier.
 
 **Advarsel:** Start ikke en stack alene (`-f stacks/platform/compose.yml up`), mens dev-projektet kører. Så får du to Mongo-containere på samme volume og en konflikt på port 8376. I dev er reglen: ét projekt.
 

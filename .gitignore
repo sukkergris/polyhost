@@ -326,3 +326,6 @@ development/letsencrypt/live/
 # Rendered from nginx/conf.d/*.conf.template
 nginx/conf.d/10-admin.conf
 nginx/conf.d/50-squidex.conf
+
+## Local snapshots for comparing before/after (see docs/SCRUM/PLAN.EdgeAndPlatform.md)
+/development/snapshots/
