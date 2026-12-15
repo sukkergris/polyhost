@@ -1,42 +1,86 @@
-# PLAN: Opdel compose i edge, platform og sites
+# PLAN: Kør kundens stack som i produktion, med edge og platform som lokale kopier
 
 Status: udkast, implementeres i hånden som læringsforløb
-Dato: 2026-12-09
+Dato: 2026-12-09, revideret 2026-12-15
 
 Dette dokument er både en plan og en guide. Hver fase har et **mål**, **hvad du gør**, **hvordan du verificerer det** og **hvad du skal lægge mærke til**. Lav én fase ad gangen, og commit mellem hver fase. Så kan du altid gå et skridt tilbage.
 
 ---
 
-## 1. Hvorfor overhovedet dele op?
+## 1. Hvorfor? Og hvor passer polyhost ind?
 
-I dag ligger alt i ét compose-projekt (`polyhost-debian` i [d-c.yml](../../.devcontainer/debian/d-c.yml)): dev-miljø, nginx, mongo, squidex, mailpit og playwright på ét netværk, `internal`. Det fungerer fint til ét site. Når der kommer flere sites og flere domæner, giver det tre problemer:
+Der er to repoer med hver sin rolle:
 
-1. **Alt starter og stopper samlet.** Hvis du genstarter et site, rammer du også nginx og CMS for alle de andre.
-2. **Alt kan se alt.** Ethvert site på `internal` kan tale direkte med Mongo. Det er unødvendig tillid.
-3. **Produktion ligner ikke dev.** I produktion vil du deploye et site uden at røre resten.
+- **polyhost-server** er hosten. Den kører alt hos én udbyder, side om side: flere kunders systemer, Bitwarden, mail og så videre. Formålet er blandt andet at hoste **billigere** ved at dele det, der er dyrt.
+- **polyhost** (dette repo) er en **skabelon for én kundes stack**. Hver kunde eller hvert projekt får sin egen kopi. Inde i en stack ligger subsites som mapper under `frontend/` (`admin/`, `marketing/`, senere f.eks. `blog/`), fordi de minder om hinanden og hører til samme kunde.
 
-Målet er tre slags stacks med hver sit ansvar:
+Du vil udvikle her, så det ligner produktion. Derfor skal dette repo indeholde **lokale kopier** af det, polyhost-server leverer, og kundens stack skal tale med dem på præcis samme måde, som den vil gøre i produktion.
+
+```text
+polyhost-server (i produktion)          polyhost (dette repo, i dev)
+──────────────────────────────          ────────────────────────────
+edge      fælles for alle               stacks/edge/      lokal kopi
+platform  fælles for alle               stacks/platform/  lokal kopi
+kunde-a   ◄──── kopi af skabelonen ──── stacks/site/      DET, skabelonen leverer
+kunde-b
+bitwarden, mail …
+```
+
+Sådan ser det ud, når det kører:
 
 ```text
                          internet / browser
                                  │ 80/443
-                    ┌────────────▼────────────┐
-                    │  edge                   │  ejer porte, TLS, routing,
-                    │  nginx (+ certbot)      │  sikkerhed (geo, tarpit, rate limit)
-                    └────────────┬────────────┘
-            netværk: polyhost-edge (external, fælles)
-        ┌────────────────────────┼─────────────────────────┐
-┌───────▼─────────┐     ┌────────▼────────┐       ┌────────▼────────┐
-│ platform        │     │ sites/demo      │       │ sites/…         │
-│ squidex  ───┐   │     │ web             │       │ web             │
-│ mailpit     │   │     │ (db, kun lokalt)│       │                 │
-│ mongo ◄─────┘   │     └─────────────────┘       └─────────────────┘
-│ (kun platform-  │
+              ┌──────────────────▼──────────────────┐
+              │ edge (fælles)                       │  porte, TLS, routing efter domæne,
+              │ nginx                               │  sikkerhed (geo, tarpit, rate limit)
+              └──────┬────────────────────┬─────────┘
+          netværk: polyhost-edge (external, fælles for hele hosten)
+      ┌──────────────┼────────────────────┼────────────────────┐
+┌─────▼───────────┐ ┌▼──────────────────┐ ┌▼─────────────┐
+│ platform        │ │ site (kunde-a)    │ │ kunde-b, …   │
+│ squidex ──┐     │ │ web: nginx        │ └──────────────┘
+│  (én app  │     │ │  frontend/admin   │
+│  per kunde)     │ │  frontend/marketing
+│ mongo ◄───┘     │ │  /cms/ ──► platform-squidex
+│ (kun platform-  │ └───────────────────┘
 │  netværk)       │
+│ mailpit (dev)   │
 └─────────────────┘
 ```
 
-**Kerneregel:** En service kommer kun på `polyhost-edge`, hvis nginx skal kunne nå den. Alt andet bliver på sin egen stacks private netværk.
+**Kerneregel:** En service kommer kun på `polyhost-edge`, hvis en anden stack skal kunne nå den. Alt andet bliver på sin egen stacks private netværk.
+
+### 1.1 Hvorfor dele platform?
+
+Squidex (.NET) og Mongo bruger hver typisk flere hundrede MB RAM, selv når der ikke sker noget. Med ti kunder og en platform per kunde har du ti kopier af det tungeste i hele opsætningen. Squidex er bygget til at have flere kunder i én installation: én instans kan have mange **apps**, og hver app har sine egne schemas, indhold, assets, klienter og roller.
+
+Kundens egen web-nginx er derimod næsten gratis (få MB RAM). Den holder vi per kunde, fordi den gør stacken selvstændig: et nyt subsite er en ændring inde i kundens stack, og den fælles edge skal aldrig have adgang til filer fra kundens repo.
+
+Prisen for at dele platform:
+
+- En opgradering af Squidex rammer alle kunder på én gang.
+- Er platform nede, er CMS'et nede for alle. De statiske sites virker stadig, takket være variabel-upstreams (fase 3).
+- Kunderne er adskilt af Squidex' apps og roller, ikke af netværk.
+- Backup og gendannelse sker per app i Squidex, ikke per Mongo-volume.
+- Squidex skal kende alle kunders domæner (CORS, `IDENTITY__ALLOWEDORIGINS`). Det er platform-konfiguration i polyhost-server, ikke noget den enkelte stack styrer.
+
+### 1.2 Kontrakten mellem kundens stack og hosten
+
+Det her er det vigtigste afsnit. Alt, hvad du bygger, skal overholde det, for så virker stacken også i polyhost-server.
+
+**Kundens stack leverer:**
+
+- Præcis én service på `polyhost-edge`, med aliaset `${STACK_NAME}-web`
+- HTTP på port 80. TLS hører til edge.
+- Routing efter `Host`-headeren: ét `server`-blok per subsite-domæne
+- Ingen `ports:`. Kun edge åbner porte mod omverdenen.
+
+**Hosten (edge og platform) leverer:**
+
+- TLS, certifikater, sikkerhed (geo, tarpit, rate limit) og ét `server`-blok per kundedomæne, der sender trafikken videre til `${STACK_NAME}-web:80`
+- Headerne `Host`, `X-Forwarded-Proto` og `X-Forwarded-For`
+- Squidex på `platform-squidex:5000`, med én app per kunde
 
 ---
 
@@ -52,11 +96,13 @@ Hver `docker compose`-kørsel hører til et **projekt** (topniveau `name:` eller
 
 Docker har en indbygget DNS-server på `127.0.0.11` (din nginx bruger den allerede, se [http-globals.conf:2](../../nginx/includes/http-globals.conf)). På hvert netværk, en container er tilmeldt, kan den slås op på:
 
-- sit **service-navn** (`squidex`)
+- sit **service-navn** (`squidex`). Det sker automatisk, også uden aliases.
 - sit **containernavn** (`polyhost-debian-squidex-1`)
 - alle **aliases**, der er sat for *det* netværk
 
-Aliases gælder kun for det netværk, de er defineret på. Det er pointen: du kan give en service et kort internt navn på stackens eget netværk og et unikt, "offentligt" navn på det fælles netværk.
+Aliases gælder kun for det netværk, de er defineret på. Det er pointen: du kan give en service et kort internt navn på sin egen stacks netværk og et unikt, "offentligt" navn på det fælles netværk.
+
+**Fælden:** Har to stacks en service med samme navn (f.eks. `web`) på `polyhost-edge`, svarer Docker-DNS med *begge* IP-adresser. nginx rammer så den ene eller den anden. Cirka halvdelen af dine requests får 200 OK med indhold fra den forkerte stack. Det er værre end en fejl, fordi det ligner tilfældigheder. Derfor er konventionen: **alias på edge = `<stack>-<service>`**, og for kundens stack er stack-navnet en variabel (`STACK_NAME`), så to kopier af skabelonen aldrig får samme alias.
 
 ### 2.3 External networks
 
@@ -79,7 +125,9 @@ Der er to måder at kombinere compose-filer på, og de opfører sig meget forske
 | Relative stier | løses i forhold til den **første** fil | løses i forhold til den **inkluderede** fil |
 | Egnet til | overrides (dev vs. prod af samme stack) | at samle uafhængige stacks |
 
-Vi bruger `include:`, fordi `stacks/platform/compose.yml` skal kunne køre alene i produktion med sine egne relative stier og samtidig kunne trækkes ind i dev.
+Vi bruger `include:`, fordi `stacks/site/compose.yml` skal kunne køre alene i polyhost-server med sine egne relative stier og samtidig kunne trækkes ind i dev.
+
+Relative stier regnes altid ud fra **den mappe, compose-filen ligger i**. `stacks/site/` ligger to niveauer under roden, så `../../frontend/admin` er rigtigt. Lægger du en compose-fil et niveau dybere, skal der et `../` mere til.
 
 ### 2.5 Docker-outside-of-docker: hvis stier
 
@@ -93,7 +141,7 @@ Det er løst ved, at repoet er mountet på **samme absolutte sti** i devcontaine
 To ting skal du stadig passe på:
 
 - **Absolutte stier i `.env` er altid hostens stier.** Brug relative stier i compose-filer, hvor du kan.
-- **Kør ikke `up` på hele `d-c.yml` inde fra devcontaineren.** Den indeholder også `dev`, altså containeren du sidder i. Navngiv servicen (`up -d nginx`). Når stacks er delt op, forsvinder problemet, fordi `edge` og `platform` ikke indeholder `dev`.
+- **Kør ikke `up` på hele `d-c.yml` inde fra devcontaineren.** Den indeholder også `dev`, altså den container, du sidder i. Navngiv den service, du vil starte (`up -d nginx`).
 
 ### 2.6 Dit vigtigste værktøj: `docker compose config`
 
@@ -103,6 +151,19 @@ docker compose -f .devcontainer/debian/d-c.yml config
 
 Den kommando udskriver den endelige, flettede model: alle variabler er indsat, alle stier er absolutte og alle includes er foldet ud. Kør den efter **hver** ændring, før du starter noget. Næsten alle fejl i denne guide kan ses her, før de bliver til en container, der ikke virker.
 
+### 2.7 Dit næstvigtigste værktøj: en curl på edge-netværket
+
+Indtil fase 5 er din devcontainer ikke på `polyhost-edge`. For at se det, nginx ser, kan du starte en engangscontainer på netværket:
+
+```bash
+edge-curl() { docker run --rm --network polyhost-edge curlimages/curl -s "$@"; }
+
+edge-curl http://platform-squidex:5000/healthz
+edge-curl -H 'Host: p-admin.local' http://demo-web/
+```
+
+Og til DNS: `docker run --rm --network polyhost-edge busybox nslookup platform-squidex`. Brug de to, før du begynder at gætte.
+
 ---
 
 ## 3. Mållayout i repoet
@@ -110,21 +171,24 @@ Den kommando udskriver den endelige, flettede model: alle variabler er indsat, a
 ```text
 stacks/
   edge/
-    compose.yml          ← nginx (senere også certbot)
+    compose.yml          ← lokal kopi af polyhost-server's edge (nginx)
   platform/
-    compose.yml          ← mongo, squidex, mailpit (senere yarp, se PLAN.AddYarp.md)
-  sites/
-    demo/
-      compose.yml        ← første site, til at lære mønstret
-nginx/                   ← bliver hvor den er (edge mounter den)
+    compose.yml          ← lokal kopi af polyhost-server's platform (mongo, squidex, mailpit)
+  site/
+    compose.yml          ← kundens stack: web (nginx). Det, skabelonen leverer.
+nginx/
+  edge/                  ← konfiguration til edge: TLS, sikkerhed, ét server-blok per domæne
+    nginx.conf, conf.d/, includes/, ssl/, mime.types …
+  web/                   ← konfiguration til kundens web: subsites, /cms/
+    nginx.conf, conf.d/, includes/, mime.types
 env/                     ← bliver hvor den er
-frontend/                ← bliver hvor den er
+frontend/                ← bliver hvor den er, én mappe per subsite
 .devcontainer/debian/
-  d-c.yml                ← dev + playwright + include af stacks
-  .env                   ← stadig eneste kilde til domæner
+  d-c.yml                ← dev + playwright + include af de tre stacks
+  .env                   ← stadig eneste kilde til domæner og STACK_NAME
 ```
 
-Vi lader `nginx/`, `env/` og `frontend/` blive i roden. Det giver færre ændringer på én gang, og [CLAUDE.md](../../CLAUDE.md) og README henviser allerede til de stier.
+`d-c.yml` forsvinder ikke. Det er stadig den fil, VS Code starter. Den holder bare op med selv at *definere* nginx, mongo, squidex og mailpit og *henter* dem i stedet fra `stacks/` (fase 5).
 
 ---
 
@@ -141,9 +205,9 @@ curl -kI https://p-admin.local          | tee development/snapshots/curl-admin-b
 curl -kI https://squidex.p-admin.local  | tee development/snapshots/curl-squidex-before.txt
 ```
 
-Efter hver fase skal de samme `curl`-kald give samme svar.
+Efter fase 5 skal de samme `curl`-kald give samme svar.
 
-**Hvorfor ikke `/tmp`?** Inde i devcontaineren forsvinder `/tmp`, når du laver rebuild i fase 4, og det er netop dér, du skal diffe mod øjebliksbilledet. `development/snapshots/` ligger i repoet, som er mountet fra hosten, så filerne overlever. Mappen står i `.gitignore`.
+**Hvorfor ikke `/tmp`?** Inde i devcontaineren forsvinder `/tmp`, når du laver rebuild i fase 5, og det er netop dér, du skal diffe mod øjebliksbilledet. `development/snapshots/` ligger i repoet, som er mountet fra hosten, så filerne overlever. Mappen står i `.gitignore`.
 
 **Læg mærke til:** Volumes som `polyhost-dev-mongo-data` har et eksplicit `name:` i [d-c.yml](../../.devcontainer/debian/d-c.yml). Det er derfor, dine data overlever, når services flytter til et andet projekt. **Behold de navne præcis som de er.** Hvis du omdøber dem, starter Mongo med en tom database (de gamle data findes stadig, men du ser dem ikke).
 
@@ -159,7 +223,15 @@ Netværket skal findes, *før* VS Code kører `docker compose up`. Det klarer `i
 "initializeCommand": "docker network inspect polyhost-edge >/dev/null 2>&1 || docker network create polyhost-edge",
 ```
 
-Tilføj gerne den samme kommando som en task i [Taskfile.yml](../../Taskfile.yml) (f.eks. `network:edge`), så du kan bruge den i produktion også.
+Tilføj gerne den samme kommando som en task i [Taskfile.yml](../../Taskfile.yml) (f.eks. `network:edge`). I polyhost-server er det hosten, der opretter netværket, men i dev er det dit ansvar.
+
+Tilføj også stack-navnet i [.env](../../.devcontainer/debian/.env):
+
+```env
+# Unikt navn for denne kundes stack. Bliver til aliaset ${STACK_NAME}-web på
+# polyhost-edge, så det skal være unikt på hele hosten. Ret det i hver kopi.
+STACK_NAME=demo
+```
 
 **Verificér:**
 
@@ -172,15 +244,16 @@ docker network inspect polyhost-edge --format '{{.Name}} {{.Driver}}'
 
 ---
 
-## Fase 2 — Flyt mongo, squidex og mailpit til `platform`
+## Fase 2 — Platform: lokal kopi af polyhost-server's platform
 
-**Mål:** CMS'et kører i sin egen stack, og Mongo kan kun nås fra platform.
+**Mål:** mongo, squidex og mailpit kører i deres egen stack. Mongo kan kun nås inde fra platform, og squidex kan nås som `platform-squidex` på edge.
 
-Opret `stacks/platform/compose.yml`. Kopiér `mongo`, `squidex` og `mailpit` fra `d-c.yml`. Stierne er nu relative til `stacks/platform/` i stedet for `.devcontainer/debian/`. Begge mapper ligger to niveauer under roden, så `../../env/mongo.env` virker tilfældigvis uændret. Tjek det alligevel med `config`, for den held har du ikke, hvis du senere lægger en stack dybere (f.eks. `stacks/sites/demo/` er tre niveauer).
+Opret `stacks/platform/compose.yml`. Kopiér `mongo`, `squidex` og `mailpit` fra `d-c.yml`. Begge filer ligger to niveauer under roden, så `../../env/mongo.env` virker uændret. Tjek det alligevel med `config`.
 
 Skitse (kun de dele, der ændrer sig):
 
 ```yaml
+# Lokal kopi af platform i polyhost-server. Hører ikke til kundens stack.
 name: polyhost-platform
 
 services:
@@ -191,9 +264,6 @@ services:
 
   squidex:
     # ... som før ...
-    environment:
-      URLS__BASEURL: https://squidex.${ADMIN_DOMAIN}
-      IDENTITY__ALLOWEDORIGINS: https://${ADMIN_DOMAIN};https://${MARKETING_DOMAIN}
     networks:
       default: {}          # så den kan nå mongo
       edge:
@@ -201,7 +271,7 @@ services:
           - platform-squidex   # unikt navn på det fælles netværk
 
   mailpit:
-    # ... som før ...
+    # ... som før ... (kun dev: i produktion bruger stacken polyhost-server's mail)
     networks:
       - default
 
@@ -219,30 +289,174 @@ volumes:
     name: polyhost-dev-data
 ```
 
-Fjern de tre services fra `d-c.yml` (endnu ikke `include` dem, det kommer i fase 4).
+Fjern de tre services fra `d-c.yml` (endnu ikke `include` dem, det kommer i fase 5).
 
-**Hvorfor aliaset `platform-squidex`?** Hvis et site senere også har en service, der hedder `squidex` (eller `api`, `web` …), registrerer begge navnet på `polyhost-edge`. Docker-DNS svarer så med *begge* IP-adresser, og nginx rammer en tilfældig af dem. Den fejl er svær at finde, fordi den kun sker af og til. Konvention: **alias på edge = `<stack>-<service>`**.
+**Rækkefølgen er vigtig, når du starter platform første gang:**
 
-**Hvorfor skal squidex på edge?** Fordi nginx proxier til den. Squidex kalder desuden sin egen `URLS__BASEURL` (`https://squidex.p-admin.local`) fra sin egen container under login. For at det virker, skal navnet slås op til nginx, og det sker via nginx' aliases på edge (fase 3).
+```bash
+# 1. Stop og fjern de gamle containere. At slette dem fra d-c.yml stopper dem ikke!
+docker rm -f polyhost-debian-mongo-1 polyhost-debian-squidex-1 polyhost-debian-mailpit-1
+
+# 2. Start platform alene, med domænerne fra dev-.env
+docker compose -f stacks/platform/compose.yml --env-file .devcontainer/debian/.env up -d
+```
+
+Springer du trin 1 over, kører der to Mongo-containere på samme volume, og du får en konflikt på port 8376.
+
+**Hvorfor skal squidex på edge?** Fordi kundens web-nginx sender `/cms/` videre til den, og edge sender Squidex' egen admin-UI videre til den. Squidex kalder desuden sin egen `URLS__BASEURL` (`https://squidex.p-admin.local`) fra sin egen container under login. For at det virker, skal navnet slås op til edge-nginx, og det sker via edge-nginx' aliases (fase 4).
+
+**Én app per kunde:** Opret en app i Squidex med navnet fra `STACK_NAME` (`demo`). Det er sådan, kunderne er adskilt i den fælles platform. Har du allerede en app med indhold i det volume, så notér, hvad den hedder, og beslut, om den skal omdøbes eller være kundens app.
 
 **Verificér:**
 
 ```bash
-docker compose -f stacks/platform/compose.yml config | grep -A3 BASEURL
+docker compose -f stacks/platform/compose.yml --env-file .devcontainer/debian/.env config | grep -A3 BASEURL
 # domænet skal være indsat, ikke tomt
+edge-curl http://platform-squidex:5000/healthz        # se 2.7
+docker run --rm --network polyhost-edge busybox nslookup mongo
+# skal FEJLE: mongo må ikke kunne findes fra edge
 ```
 
-**Læg mærke til:** Bliver `${ADMIN_DOMAIN}` tomt i `config`? Det sker, fordi Compose kun læser `.env` fra projektets egen mappe (`stacks/platform/`), ikke fra `.devcontainer/debian/.env`. Løsningen kommer i fase 4 (`env_file` på `include`). Når du kører stacken alene, bruger du `--env-file .devcontainer/debian/.env` (dev) eller en rigtig produktions-env-fil.
+**Læg mærke til:**
+
+- Bliver `${ADMIN_DOMAIN}` tomt i `config` uden `--env-file`? Det sker, fordi Compose kun læser `.env` fra projektets egen mappe (`stacks/platform/`), ikke fra `.devcontainer/debian/.env`. Løsningen i dev kommer i fase 5 (`env_file` på `include`).
+- I dag ligger `mailpit` på et andet netværk (`default`) end `squidex` (`internal`), så de kan ikke nå hinanden. Med skitsen her kommer begge på platformens `default`, så det bliver rettet af sig selv.
+- **Mellemtilstand:** Den gamle nginx i `d-c.yml` kan ikke længere nå `squidex`, så `/cms/` giver 502, indtil fase 4 er færdig. Det er forventet. Lav ikke rebuild i VS Code mellem fase 2 og fase 5, for så mangler du services.
 
 ---
 
-## Fase 3 — Flyt nginx til `edge`
+## Fase 3 — Kundens stack: `site` med sin egen web-nginx
 
-**Mål:** nginx er den eneste med porte mod omverdenen, og den finder alt via `polyhost-edge`.
+**Mål:** kundens stack kører som én service, `${STACK_NAME}-web`, der serverer alle subsites over HTTP og sender `/cms/` videre til `platform-squidex`. Det er præcis det, kontrakten i 1.2 kræver.
 
-Opret `stacks/edge/compose.yml`:
+### 3.1 Del nginx-konfigurationen
+
+I dag blander `nginx/` to ting: edge-ting (TLS, geo, tarpit, rate limit, catch-all) og kunde-ting (statiske filer, `/cms/`). Del den i to:
+
+```bash
+mkdir -p nginx/edge nginx/web/conf.d nginx/web/includes
+git mv nginx/nginx.conf nginx/mime.types nginx/conf.d nginx/includes nginx/ssl \
+       nginx/fastcgi_params nginx/scgi_params nginx/uwsgi_params nginx/edge/
+```
+
+Alt eksisterende bliver altså edge-konfiguration. `nginx/web/` bygger du op fra bunden, så den kun indeholder det, kundens stack har brug for:
+
+- `nginx/web/nginx.conf`: kopi af edge-udgaven, men uden geo, tarpit og rate limit. Behold `resolver 127.0.0.11 valid=10s ipv6=off;`, for uden den virker variabel-upstreams ikke.
+- `nginx/web/mime.types`: kopi
+- `nginx/web/includes/static-assets.conf`: kopi
+- `nginx/web/includes/proxy-params.conf`: **ikke** en kopi, se 3.3
+- `nginx/web/conf.d/10-admin.conf.template` og `20-marketing.conf.template`: ét server-blok per subsite
+
+### 3.2 Et server-blok per subsite
+
+```nginx
+# Subsite: admin. TLS hører til edge, så her er kun HTTP.
+server {
+    listen 80;
+    server_name ${ADMIN_DOMAIN} www.${ADMIN_DOMAIN};
+
+    set $squidex_upstream "http://platform-squidex:5000";
+
+    location /cms/ {
+        rewrite ^/cms/(.*)$ /$1 break;
+        proxy_pass $squidex_upstream;
+        proxy_http_version 1.1;
+        include /etc/nginx/includes/proxy-params.conf;
+    }
+
+    include /etc/nginx/includes/static-assets.conf;
+
+    location / {
+        root /usr/share/nginx/html/admin;
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
+
+Marketing er det samme med `${MARKETING_DOMAIN}` og `root /usr/share/nginx/html/marketing`. Fordi web vælger subsite efter `Host`-headeren, er et nyt subsite bare et nyt server-blok og en ny mappe (fase 6).
+
+**Hvorfor variabel-upstream?** Med `proxy_pass http://platform-squidex:5000;` slår nginx navnet op **én gang** ved opstart. Findes navnet ikke, nægter nginx at starte (`host not found in upstream`). Og IP-adressen bliver husket for altid, så genstarter squidex med en ny IP, får du 502, indtil du laver reload. Med `set $x ...; proxy_pass $x;` sker opslaget ved hvert request via `resolver`, og svaret bliver husket i 10 sekunder (`valid=10s`). Er platform nede, får kun `/cms/` 502, mens resten virker. **Brug det mønster til alle upstreams.**
+
+En bivirkning af variabel-mønstret: `proxy_pass $var` med en URI-del opfører sig anderledes end en fast `proxy_pass`. Derfor bruger `/cms/` `rewrite ... break` i stedet for en afsluttende `/`. Bevar det mønster.
+
+### 3.3 Fælden med to proxy-lag: headers
+
+Edge's [proxy-params.conf](../../nginx/includes/proxy-params.conf) bruger `$scheme` og `$remote_addr`. Inde i web er de forkerte: `$scheme` er `http`, fordi TLS sluttede i edge, og `$remote_addr` er edge's IP, ikke browserens. Web skal i stedet sende de headers videre, som edge satte:
+
+```nginx
+# nginx/web/includes/proxy-params.conf
+proxy_set_header Host              $host;
+proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Host  $http_x_forwarded_host;
+```
+
+Ellers tror Squidex, at kaldet kom over HTTP, og laver links og redirects med `http://`.
+
+Det samme gælder logning: web ser altid edge som klient. Sikkerhed baseret på IP (geo, rate limit) hører derfor til edge, ikke til web.
+
+### 3.4 Compose
+
+`stacks/site/compose.yml`:
 
 ```yaml
+# Kundens stack. Det er den fil, polyhost-server kører for hver kunde.
+name: ${STACK_NAME:?Set STACK_NAME}
+
+services:
+  web:
+    image: nginx:1.31.0-alpine-slim
+    pull_policy: missing
+    volumes:
+      - ../../nginx/web/:/etc/nginx:ro
+      - ../../frontend/:/usr/share/nginx/html:ro
+    networks:
+      edge:
+        aliases:
+          - ${STACK_NAME:?Set STACK_NAME}-web
+    restart: unless-stopped
+    # Ingen ports: — kun edge åbner porte.
+
+networks:
+  edge:
+    name: polyhost-edge
+    external: true
+```
+
+Bemærk, at hele `frontend/` er mountet. Så kræver et nyt subsite ingen ændring i compose.
+
+Generér konfigurationen (`task startup:bootstrap` på hosten). [env-substitution.sh](../../lib-bash/env-substitution.sh) finder alle `*.template` under `nginx/` rekursivt, så `nginx/web/conf.d/` kommer med af sig selv. Start så kun site:
+
+```bash
+docker compose -f stacks/site/compose.yml --env-file .devcontainer/debian/.env up -d
+```
+
+**Verificér:**
+
+```bash
+docker compose -f stacks/site/compose.yml --env-file .devcontainer/debian/.env exec web nginx -t
+edge-curl -H 'Host: p-admin.local'     http://demo-web/          # admin index.html
+edge-curl -H 'Host: p-marketing.local' http://demo-web/          # marketing index.html
+edge-curl -H 'Host: p-admin.local'     http://demo-web/cms/healthz
+```
+
+**Forudsig først, test bagefter:**
+
+1. Virker `${STACK_NAME}` i topniveau `name:`? Kør `config`, og se, hvad projektet hedder. Virker det ikke i din Compose-version, så brug `-p` på kommandolinjen i stedet. Skriv svaret her.
+2. Hvad svarer `edge-curl -H 'Host: ukendt.local' http://demo-web/`? nginx vælger det *første* server-blok, når intet matcher. Er det det, du vil have? (Edge's catch-all i `00-globals.conf` gør, at det ikke sker i praksis, men web ved det ikke.)
+
+---
+
+## Fase 4 — Edge: lokal kopi af polyhost-server's edge
+
+**Mål:** edge-nginx er den eneste med porte mod omverdenen. Den laver TLS og sikkerhed og sender hvert domæne videre til den rigtige stack. Den har **ingen** adgang til `frontend/`.
+
+### 4.1 Compose
+
+`stacks/edge/compose.yml`:
+
+```yaml
+# Lokal kopi af edge i polyhost-server. Hører ikke til kundens stack.
 name: polyhost-edge
 
 services:
@@ -250,9 +464,7 @@ services:
     image: nginx:1.31.0-alpine-slim
     pull_policy: missing
     volumes:
-      - ../../nginx/:/etc/nginx:ro
-      - ../../frontend/admin/:/usr/share/nginx/html/admin
-      - ../../frontend/marketing/:/usr/share/nginx/html/marketing
+      - ../../nginx/edge/:/etc/nginx:ro
       - ../../development/letsencrypt_challenges/:/var/www/letsencrypt_challenges
       - ../../development/letsencrypt/:/etc/letsencrypt:ro
     networks:
@@ -260,10 +472,9 @@ services:
         aliases:
           - ${ADMIN_DOMAIN}
           - www.${ADMIN_DOMAIN}
-          - squidex.${ADMIN_DOMAIN}
-          - www.squidex.${ADMIN_DOMAIN}
           - ${MARKETING_DOMAIN}
           - www.${MARKETING_DOMAIN}
+          - ${SQUIDEX_DOMAIN}
     ports:
       - "80:80"
       - "443:443"
@@ -275,33 +486,101 @@ networks:
     external: true
 ```
 
-Ret upstream i [10-admin.conf.template](../../nginx/conf.d/10-admin.conf.template) og [50-squidex.conf.template](../../nginx/conf.d/50-squidex.conf.template):
+Aliaserne er der, så containere på edge (squidex under login, playwright, din devcontainer efter fase 5) slår domænerne op til edge-nginx, ligesom browseren gør via hosts-filen.
 
-```diff
--    set $squidex_upstream "http://squidex:5000";
-+    set $squidex_upstream "http://platform-squidex:5000";
+### 4.2 Squidex får sit eget domæne
+
+Squidex er nu fælles for alle kunder. Så giver det ikke mening, at dens adresse er et underdomæne af én kundes domæne. Tilføj i [.env](../../.devcontainer/debian/.env):
+
+```env
+# Platform-domæne til Squidex' admin-UI. I produktion er det polyhost-server's, ikke kundens.
+SQUIDEX_DOMAIN=squidex.p-admin.local
 ```
 
-Kør derefter `task startup:bootstrap` på hosten, så `.conf`-filerne bliver genereret igen.
+Værdien er den samme som før, så du ikke skal skifte cert eller hosts-fil nu. Men alle steder, der i dag skriver `squidex.${ADMIN_DOMAIN}`, skal bruge `${SQUIDEX_DOMAIN}`: `URLS__BASEURL` i platform, edge-aliaserne, bootstrap-scriptets cert og hosts-linje og edge-skabelonen. Det er en god test af, om "én kilde til domæner" faktisk holder: `grep -rn 'squidex\.\${ADMIN_DOMAIN}\|squidex.\$ADMIN_DOMAIN' .` må ikke finde noget bagefter.
 
-**Hvorfor virker det, selvom platform er nede?** Fordi upstream står i en *variabel*. Med `proxy_pass http://squidex:5000;` slår nginx navnet op ved opstart og nægter at starte, hvis det ikke findes. Med `set $x ...; proxy_pass $x;` sker opslaget ved hvert request via `resolver`. Det mønster har du allerede, og det er det, der gør uafhængige stacks mulige. **Brug det til alle upstreams fremover.**
+### 4.3 Server-blokke i edge
 
-En bivirkning af variabel-mønstret: `proxy_pass $var` med en URI-del opfører sig anderledes end en fast `proxy_pass`. Derfor bruger din `/cms/`-location `rewrite ... break` i stedet for en afsluttende `/`. Bevar det mønster, når du laver nye locations.
+Edge's skabeloner (`nginx/edge/conf.d/`) skal ikke længere servere filer eller kende `/cms/`. Det hører til web nu. Hvert kundedomæne bliver til:
 
-**Verificér:**
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${ADMIN_DOMAIN} www.${ADMIN_DOMAIN};
+    # ... bad_guys, tarpit, ssl_certificate, ssl-params som i dag ...
+
+    set $site_upstream "http://${STACK_NAME}-web:80";
+
+    location / {
+        proxy_pass $site_upstream;
+        proxy_http_version 1.1;
+        include /etc/nginx/includes/proxy-params.conf;
+    }
+}
+```
+
+HTTP-blokken (redirect til HTTPS og ACME-challenge) er uændret. `50-squidex.conf.template` bruger `server_name ${SQUIDEX_DOMAIN};` og `http://platform-squidex:5000`.
+
+Lav også en skabelon til marketing (`20-marketing.conf.template`). Den findes ikke i dag, så marketing har aldrig været routet. Det er rettet, når den er der.
+
+### 4.4 Den skjulte fælde: envsubst-whitelisten
+
+[env-substitution.sh](../../lib-bash/env-substitution.sh) kalder `envsubst` med en **fast liste** af variabler:
 
 ```bash
-docker compose -f .devcontainer/debian/d-c.yml exec nginx nginx -t
-curl -kI https://squidex.p-admin.local        # 200/302 som i fase 0
+envsubst '${ADMIN_DOMAIN} ${MARKETING_DOMAIN} ${DOMAIN} ${LIMIT_RATE} ${ASSET_EXPIRES}' < ...
 ```
 
-**Øvelse:** Stop squidex (`docker stop <container>`). Hvad svarer `curl -kI https://p-admin.local/cms/`? Og genstarter nginx stadig? (Forventet: 502 på `/cms/`, men nginx kører videre, og `/` virker. Det er den isolation, vi er ude efter.)
+Listen er nødvendig. Uden den ville `envsubst` også erstatte nginx' egne variabler (`$host`, `$request_uri`) med tomme strenge. Men den betyder også, at `${STACK_NAME}` og `${SQUIDEX_DOMAIN}` bliver stående urørt i den genererede fil. Så fejler nginx på `server_name ${SQUIDEX_DOMAIN}`, eller den prøver at slå `${STACK_NAME}-web` op.
+
+To muligheder:
+
+- **Hurtig:** tilføj variablerne til listen. Det skal du gøre igen for hver ny variabel.
+- **Holdbar:** udled listen fra selve skabelonen, og begræns den til variabler med store bogstaver i formen `${...}` (nginx' egne variabler er skrevet med små bogstaver og uden krøllede parenteser):
+
+  ```bash
+  local vars
+  vars=$(grep -o '\${[A-Z_][A-Z0-9_]*}' "$template" | sort -u | tr '\n' ' ')
+  envsubst "$vars" < "$template" > "$output"
+  ```
+
+Tjek bagefter med `grep -rn '\${' nginx/*/conf.d/*.conf`. Den må ikke give noget output.
+
+Bootstrap-scriptet læser i dag kun `env/` (`process_templates "$PROJECT_ROOT/nginx" "$PROJECT_ROOT/env"`), men domænerne og `STACK_NAME` står i `.devcontainer/debian/.env`. Tjek, hvordan de i dag kommer ind i miljøet, før du antager, at `STACK_NAME` gør det samme.
+
+### 4.5 `.gitignore`
+
+De genererede `.conf`-filer er ignoreret med faste stier (`nginx/conf.d/10-admin.conf` osv.). Efter flytningen passer de ikke længere, og så kommer genererede filer med i dit næste commit. Ret reglerne, så de dækker `nginx/edge/conf.d/` og `nginx/web/conf.d/`. Tjek med `git status` efter bootstrap: der må ikke være nye `.conf`-filer.
+
+### 4.6 Skift fra den gamle nginx til edge
+
+```bash
+docker rm -f polyhost-debian-nginx-1        # frigør port 80/443
+docker compose -f stacks/edge/compose.yml --env-file .devcontainer/debian/.env up -d
+docker compose -f stacks/edge/compose.yml --env-file .devcontainer/debian/.env exec nginx nginx -t
+```
+
+Fjern `nginx` fra `d-c.yml`.
+
+**Verificér** (fra hosten eller fra devcontaineren via `edge-curl` med `-k https://...`):
+
+```bash
+curl -kI https://p-admin.local                 # som i fase 0
+curl -kI https://p-marketing.local             # NYT: virkede ikke før
+curl -kI https://squidex.p-admin.local         # som i fase 0
+curl -k  https://p-admin.local/cms/healthz
+docker compose -f stacks/edge/compose.yml --env-file .devcontainer/debian/.env exec nginx ls /usr/share/nginx/html/admin
+# skal FEJLE: edge har ingen adgang til frontend/
+```
+
+**Øvelse:** Stop web (`docker stop demo-web-1` eller det navn, `docker ps` viser). Hvad svarer `curl -kI https://p-admin.local`? Og `https://squidex.p-admin.local`? Stop så platform i stedet. Hvad sker der med `/` og `/cms/`? (Forventet: kun det, der afhænger af den stoppede stack, giver 502. Edge kører videre. Det er den isolation, vi er ude efter.)
 
 ---
 
-## Fase 4 — Saml det i dev med `include:`
+## Fase 5 — Saml det i dev med `include:`
 
-**Mål:** VS Code starter stadig hele miljøet med ét klik, men stacks er nu separate filer.
+**Mål:** VS Code starter stadig hele miljøet med ét klik, men de tre stacks er separate filer.
 
 `d-c.yml` bliver til dev-delen plus includes:
 
@@ -313,17 +592,19 @@ include:
     env_file: .env
   - path: ../../stacks/platform/compose.yml
     env_file: .env
+  - path: ../../stacks/site/compose.yml
+    env_file: .env
 
 services:
   dev:
     # ... som før ...
     networks:
-      - edge            # så du kan curle sites og services inde fra devcontaineren
+      - edge            # så du kan curle domæner og stacks inde fra devcontaineren
 
   playwright:
     # ... som før ...
     networks:
-      - edge            # tests skal ramme https://<domæne> via nginx' aliases
+      - edge            # tests skal ramme https://<domæne> via edge-nginx' aliases
 
 networks:
   edge:
@@ -338,185 +619,113 @@ Fjern det gamle `internal`-netværk, når intet bruger det længere.
 
 **Forudsig først, test bagefter:**
 
-1. Alle tre filer erklærer netværket `edge`. Accepterer `include` det, eller får du en fejl om en konflikt? Kør `config` og se. Hvis du får en konfliktfejl, er en mulig løsning at erklære `edge` kun i den fil, der bruger det, og lade dev-services bruge en anden nøgle med samme `name: polyhost-edge`.
-2. `include:` folder alt ind i **samme** projekt (`polyhost-debian`). De `name:`-linjer, du satte øverst i `stacks/*/compose.yml`, bliver ignoreret, når de inkluderes. Tjek containernavnene med `docker ps` efter opstart. Hvad hedder de?
+1. Alle fire filer erklærer netværket `edge`. Accepterer `include` det, eller får du en fejl om en konflikt? Kør `config` og se. Hvis du får en konfliktfejl, er en mulig løsning at erklære `edge` kun i den fil, der bruger det, og lade dev-services bruge en anden nøgle med samme `name: polyhost-edge`.
+2. `include:` folder alt ind i **samme** projekt (`polyhost-debian`). De `name:`-linjer, du satte øverst i `stacks/*/compose.yml`, bliver ignoreret, når de inkluderes. Tjek containernavnene med `docker ps` efter opstart. Hvad hedder de? Og hvad hedder web's alias stadig? (Aliaset kommer fra `STACK_NAME`, ikke fra projektnavnet, så det bør være uændret.)
 3. Løses `env_file: .env` i forhold til `d-c.yml` eller den inkluderede fil? Tjek med `config | grep BASEURL`. Hvis domænet er tomt, så prøv med en sti, der er relativ til den anden fil.
 
-Svarene på 1 og 3 kan variere mellem Compose-versioner. Derfor står de som øvelser og ikke som fakta. Skriv det, du finder ud af, ind i dette dokument.
+Svarene på 1 og 3 kan variere mellem Compose-versioner (du kører v5.8.1). Derfor står de som øvelser og ikke som fakta. Skriv det, du finder ud af, ind i dette dokument.
 
-**Verificér:** Rebuild devcontaineren fra VS Code, og gentag alle `curl`-kald fra fase 0. Diff gerne `config` med `development/snapshots/before.yml`. De services, der er tilbage, skal se ens ud, bortset fra netværk og stier.
+**Verificér:** Stop de stacks, du startede for sig i fase 2–4 (`docker compose -f stacks/<x>/compose.yml down`), så du ikke har to af hver. Rebuild så devcontaineren fra VS Code, og gentag alle `curl`-kald fra fase 0. Diff gerne `config` med `development/snapshots/before.yml`.
 
 **Advarsel:** Start ikke en stack alene (`-f stacks/platform/compose.yml up`), mens dev-projektet kører. Så får du to Mongo-containere på samme volume og en konflikt på port 8376. I dev er reglen: ét projekt.
 
 ---
 
-## Fase 5 — Dit første site: `demo`
+## Fase 6 — Dit første nye subsite: `blog`
 
-**Mål:** at gennemgå hele opskriften for et nyt site én gang med en triviel container. Bagefter er det bare at gentage den.
+**Mål:** at gennemgå hele opskriften for et nyt subsite én gang. Bagefter er det bare at gentage den.
 
-Brug `traefik/whoami` som web-service. Det er en lille container, der svarer med de request-headers, den modtager, så du kan se præcis, hvad nginx sender videre (`Host`, `X-Forwarded-*`). (Det er kun et test-image. Det har intet at gøre med Traefik som proxy.)
+Læg mærke til, hvor lidt der rører edge. Det er pointen med opdelingen: næsten alt sker inde i kundens stack.
 
-### 5.1 Domæne
+Trin 1–3 sker i kundens stack. Trin 4–8 sker i edge og platform, og i produktion er det ændringer i polyhost-server.
 
-I [.devcontainer/debian/.env](../../.devcontainer/debian/.env):
+1. **Stack:** `BLOG_DOMAIN=p-blog.local` i [.env](../../.devcontainer/debian/.env)
+2. **Stack:** `frontend/blog/index.html`
+3. **Stack:** `nginx/web/conf.d/30-blog.conf.template`: kopi af admin-blokken med `server_name ${BLOG_DOMAIN} www.${BLOG_DOMAIN};` og `root /usr/share/nginx/html/blog;`
+4. **Edge:** `nginx/edge/conf.d/30-blog.conf.template`: HTTP- og HTTPS-blok som admin, med cert-stien `/etc/letsencrypt/live/${BLOG_DOMAIN}/…` og `set $site_upstream "http://${STACK_NAME}-web:80";`
+5. **Edge:** `${BLOG_DOMAIN}` og `www.${BLOG_DOMAIN}` som aliases i `stacks/edge/compose.yml`
+6. **Edge:** cert og hosts-linje i [bootstrap-development.sh](../../scripts/bootstrap-development.sh):
 
-```env
-DEMO_DOMAIN=p-demo.local
-```
+   ```bash
+   : "${BLOG_DOMAIN:?BLOG_DOMAIN missing in .devcontainer/debian/.env}"
+   create_dev_cert "$BLOG_DOMAIN" "www.$BLOG_DOMAIN"
+   ```
 
-### 5.2 Compose
+7. **Edge:** hvis du ikke har gjort whitelisten i 4.4 holdbar, så tilføj `${BLOG_DOMAIN}`.
+8. **Platform:** hvis bloggen henter fra Squidex i browseren, skal domænet med i `IDENTITY__ALLOWEDORIGINS`.
 
-`stacks/sites/demo/compose.yml`:
-
-```yaml
-name: polyhost-site-demo
-
-services:
-  web:
-    image: traefik/whoami
-    networks:
-      edge:
-        aliases:
-          - demo-web
-    restart: unless-stopped
-
-networks:
-  edge:
-    name: polyhost-edge
-    external: true
-```
-
-Tilføj den til `include:` i `d-c.yml`. Får sitet senere en database, kommer den kun på `default` (ligesom Mongo i platform).
-
-### 5.3 nginx-skabelon
-
-Opret `nginx/conf.d/20-demo.conf.template`. Kopiér HTTP→HTTPS-blokken og HTTPS-blokken fra `10-admin.conf.template`, sæt `server_name ${DEMO_DOMAIN} www.${DEMO_DOMAIN};`, cert-stien `/etc/letsencrypt/live/${DEMO_DOMAIN}/…`, og:
-
-```nginx
-    set $demo_upstream "http://demo-web:80";
-
-    location / {
-        proxy_pass $demo_upstream;
-        proxy_http_version 1.1;
-        include /etc/nginx/includes/proxy-params.conf;
-    }
-```
-
-Tilføj også `${DEMO_DOMAIN}` og `www.${DEMO_DOMAIN}` til nginx' aliases i `stacks/edge/compose.yml`.
-
-### 5.4 Den skjulte fælde: envsubst-whitelisten
-
-[env-substitution.sh](../../lib-bash/env-substitution.sh) kalder `envsubst` med en **fast liste** af variabler:
+**Generér og genindlæs sikkert**, for begge nginx:
 
 ```bash
-envsubst '${ADMIN_DOMAIN} ${MARKETING_DOMAIN} ${DOMAIN} ${LIMIT_RATE} ${ASSET_EXPIRES}' < ...
+task startup:bootstrap                    # på hosten
+dc="docker compose -f .devcontainer/debian/d-c.yml"
+$dc exec web   nginx -t && $dc exec web   nginx -s reload
+$dc exec nginx nginx -t && $dc exec nginx nginx -s reload
 ```
 
-Listen er nødvendig. Uden den ville `envsubst` også erstatte nginx' egne variabler (`$host`, `$request_uri`) med tomme strenge. Men det betyder også, at `${DEMO_DOMAIN}` bliver stående urørt i den genererede fil, og nginx fejler så på `server_name ${DEMO_DOMAIN}`.
-
-To muligheder:
-
-- **Hurtig:** tilføj `${DEMO_DOMAIN}` til listen. Det skal du gøre igen for hvert nyt site.
-- **Holdbar:** udled listen fra selve skabelonen, og begræns den til variabler med store bogstaver i formen `${...}` (nginx' egne variabler er skrevet med små bogstaver og uden krøllede parenteser):
-
-  ```bash
-  local vars
-  vars=$(grep -o '\${[A-Z_][A-Z0-9_]*}' "$template" | sort -u | tr '\n' ' ')
-  envsubst "$vars" < "$template" > "$output"
-  ```
-
-  Tjek bagefter med `grep -n '\${' nginx/conf.d/*.conf`. Den må ikke give noget output.
-
-### 5.5 Certifikat og hosts
-
-I [bootstrap-development.sh](../../scripts/bootstrap-development.sh):
-
-```bash
-: "${DEMO_DOMAIN:?DEMO_DOMAIN missing in .devcontainer/debian/.env}"
-create_dev_cert "$DEMO_DOMAIN" "www.$DEMO_DOMAIN"
-```
-
-Kør `task startup:bootstrap` på hosten.
-
-### 5.6 Genindlæs nginx sikkert
-
-```bash
-docker compose -f .devcontainer/debian/d-c.yml exec nginx nginx -t \
-  && docker compose -f .devcontainer/debian/d-c.yml exec nginx nginx -s reload
-```
-
-**Vigtigt:** nginx er nu fælles for *alle* sites. En fejl i ét sites konfiguration (f.eks. et cert, der mangler) får `nginx -t` til at fejle. Og genstarter nginx med en fejl, er **alle** sites nede. Kør derfor altid `-t` før `reload`, og brug `reload` i stedet for `restart`. Ved `reload` beholder nginx den gamle konfiguration, hvis den nye er ugyldig.
+**Vigtigt:** Edge er fælles for *alle* kunder og systemer på hosten. En fejl i én kundes konfiguration, f.eks. et cert, der mangler, får `nginx -t` til at fejle, og genstarter edge med en fejl, er **alle** nede. Kør derfor altid `-t` før `reload`, og brug `reload` i stedet for `restart`. Ved `reload` beholder nginx den gamle konfiguration, hvis den nye er ugyldig.
 
 **Verificér:**
 
 ```bash
-curl -k https://p-demo.local
-# whoami-svar med Host: p-demo.local og X-Forwarded-Proto: https
+curl -kI https://p-blog.local
 ```
 
-### 5.7 Opskrift-tjekliste for næste site
-
-Når demo virker, er det her hele opskriften. Kopiér den ind i README, når du har brugt den to gange:
-
-1. `XXX_DOMAIN` i `.devcontainer/debian/.env`
-2. `stacks/sites/xxx/compose.yml` med alias `xxx-<service>` på edge
-3. `include:` i `d-c.yml`
-4. `nginx/conf.d/2N-xxx.conf.template` med `set $upstream` + `proxy_pass $upstream`
-5. nginx-aliases i `stacks/edge/compose.yml`
-6. `create_dev_cert` + guard i `bootstrap-development.sh` (+ whitelist, hvis du ikke har gjort den holdbar)
-7. `task startup:bootstrap` → `nginx -t` → `nginx -s reload`
-8. Hvis sitet bruger Squidex fra browseren: tilføj domænet til `IDENTITY__ALLOWEDORIGINS` i platform
+Når opskriften virker, så kopiér trin 1–8 ind i README, under "Extending this template".
 
 ---
 
-## Fase 6 — Fejlfinding (tag den med i baghovedet)
+## Fase 7 — Fejlfinding (tag den med i baghovedet)
 
 | Symptom | Mest sandsynlige årsag | Sådan tjekker du |
 | --- | --- | --- |
-| 502 Bad Gateway | upstream er nede, forkert alias eller ikke på edge | `docker compose exec nginx getent hosts demo-web` |
-| Svarer *nogle gange* forkert | to services med samme navn/alias på edge | `docker network inspect polyhost-edge` → se containerlisten |
-| nginx vil ikke starte | ugyldig konfiguration, manglende cert eller urørt `${VAR}` | `nginx -t`, `grep '\${' nginx/conf.d/*.conf` |
+| 502 Bad Gateway | upstream er nede, forkert alias eller ikke på edge | `edge-curl http://demo-web/`, `nslookup demo-web` på edge (2.7) |
+| Svarer *nogle gange* forkert | to services med samme navn eller alias på edge, f.eks. to kopier af skabelonen med samme `STACK_NAME` | `docker network inspect polyhost-edge` → se containerlisten |
+| Forkert subsite vises | `Host` kom ikke igennem, eller intet `server_name` matcher i web | `edge-curl -H 'Host: …' http://demo-web/` |
+| Squidex laver `http://`-links | web sender `$scheme` videre i stedet for edge's `X-Forwarded-Proto` (3.3) | `cat nginx/web/includes/proxy-params.conf` |
+| nginx vil ikke starte | ugyldig konfiguration, manglende cert eller urørt `${VAR}` | `nginx -t`, `grep -rn '\${' nginx/*/conf.d/*.conf` |
 | `${X}` tom i containeren | `.env` blev ikke læst for den fil | `docker compose ... config` |
-| nginx har tom `/etc/nginx` | kildestien findes ikke på hosten, f.eks. forkert `WORKSPACE_DIR` eller en absolut sti fra `.env` (2.5) | `docker compose ... config`, og tjek `source:` på hosten |
+| nginx har tom `/etc/nginx` | kildestien findes ikke på hosten, f.eks. forkert `WORKSPACE_DIR`, en absolut sti fra `.env` (2.5) eller en sti, der ikke blev rettet efter flytningen til `nginx/edge/` | `docker compose ... config`, og tjek `source:` på hosten |
 | Mongo er "tom" | volume er omdøbt | `docker volume ls`, sammenlign med fase 0 |
-| Squidex-login looper/fejler | `URLS__BASEURL` kan ikke nås fra squidex-containeren | `docker compose exec squidex getent hosts squidex.p-admin.local` → skal give nginx' IP |
-
-`getent hosts <navn>` inde i en container er dit stetoskop til Docker-DNS. Brug det, før du begynder at gætte.
+| Squidex-login looper/fejler | `URLS__BASEURL` kan ikke nås fra squidex-containeren | `docker compose exec squidex getent hosts squidex.p-admin.local` → skal give edge-nginx' IP |
 
 ---
 
-## Fase 7 — Senere: produktion
+## Fase 8 — Senere: produktion i polyhost-server
 
-Behandl dette som pejlemærker, ikke som en opskrift. Det er et separat forløb.
+Behandl dette som pejlemærker, ikke som en opskrift. Det er et separat forløb i polyhost-server.
 
-- **Start stacks hver for sig** på serveren, i rækkefølgen netværk → platform → sites → edge (edge kan faktisk starte når som helst takket være variabel-upstreams):
+- **Kun `stacks/site/` flytter med.** `stacks/edge/` og `stacks/platform/` er lokale kopier. I produktion er det polyhost-server's egne, og de skal holdes i takt med dem, der findes her. Ændrer du noget i kopierne, så spørg: "Ville det også virke i polyhost-server?"
+- **Hver kunde er sit eget projekt:**
 
   ```bash
-  docker network create polyhost-edge
-  docker compose -f stacks/platform/compose.yml --env-file /etc/polyhost/prod.env up -d
-  docker compose -f stacks/edge/compose.yml     --env-file /etc/polyhost/prod.env up -d
+  docker compose -f stacks/site/compose.yml --env-file /etc/polyhost/kunde-a.env up -d
   ```
 
-  Her gælder deres egne `name:`-linjer, så hver stack er sit eget projekt og kan opdateres for sig.
-- **Rigtige certifikater:** læg en `certbot`-container i `stacks/edge/`, der deler `development/letsencrypt*`-mapperne (i produktion: rigtige stier) med nginx, bruger HTTP-01 via den challenge-location, du allerede har, og kører `nginx -s reload` efter fornyelse. Det erstatter det ødelagte [scripts/certs/](../../scripts/certs/) (se README's Known gaps).
-- **Ingen porte uden for edge.** I dag udgiver squidex `8376` og mailpit `8125`. Det er fint i dev, men i produktion bør kun nginx have `ports:`.
+  Her gælder `name: ${STACK_NAME}`, så hver kunde kan opdateres for sig. `nginx/web/` og `frontend/` følger med kundens repo.
+- **Ny kunde i polyhost-server:** et unikt `STACK_NAME`, en app i den fælles Squidex, domæner i edge (server-blokke, certifikater) og domænerne i Squidex' `IDENTITY__ALLOWEDORIGINS`.
+- **Rigtige certifikater:** en `certbot`-container i polyhost-server's edge, der bruger HTTP-01 via den challenge-location, du allerede har, og kører `nginx -s reload` efter fornyelse. Det erstatter det ødelagte [scripts/certs/](../../scripts/certs/) (se README's Known gaps).
+- **Ingen porte uden for edge.** I dag udgiver squidex `8376` og mailpit `8125`. Det er fint i dev, men i produktion har kun edge `ports:`.
+- **Mail:** mailpit findes kun i dev. I produktion sender stacks via polyhost-server's mail.
 - **Hemmeligheder:** `env/*.env` er placeholders til dev. Produktions-env-filer hører hjemme uden for repoet.
-- **Adgang til Squidex fra sites:** [PLAN.AddYarp.md](PLAN.AddYarp.md) anbefaler nu anonym adgang med en læserolle (mulighed A), så `/cms/` bare proxier direkte til `platform-squidex`. Kun hvis der bliver behov for mere, kommer njs i edge (B) eller Yarp i `stacks/platform/` med aliaset `platform-yarp` (C).
+- **Adgang til Squidex fra sites:** [PLAN.AddYarp.md](PLAN.AddYarp.md) anbefaler anonym adgang med en læserolle (mulighed A), så `/cms/` bare sender videre til `platform-squidex`. Med én app per kunde er det rollen *i kundens app*, der giver læseadgang, så kunder ikke kan læse hinandens indhold.
 
 ---
 
 ## Valgfrit sidespor: `.localhost` i stedet for `.local`
 
-`.local` er reserveret til mDNS. På Arch med GNOME kører avahi/nss-mdns typisk, og det kan give langsomme eller mærkelige navneopslag. `*.localhost` (f.eks. `admin.polyhost.localhost`) peger altid på 127.0.0.1 i Chrome og Firefox og i systemd-resolved, så du slipper for at redigere hosts-filen på hosten. Inde i Docker skal du stadig have aliases på nginx. Ændringen er kun ét sted (`.env`) plus en ny kørsel af bootstrap, og det er en god lille øvelse i, om "én kilde til domæner" faktisk holder.
+`.local` er reserveret til mDNS. På Arch med GNOME kører avahi/nss-mdns typisk, og det kan give langsomme eller mærkelige navneopslag. `*.localhost` (f.eks. `admin.polyhost.localhost`) peger altid på 127.0.0.1 i Chrome og Firefox og i systemd-resolved, så du slipper for at redigere hosts-filen på hosten. Inde i Docker skal du stadig have aliases på edge-nginx. Ændringen er kun ét sted (`.env`) plus en ny kørsel af bootstrap, og det er en god lille øvelse i, om "én kilde til domæner" faktisk holder.
 
 ---
 
 ## Hvornår du er færdig
 
 - [ ] `polyhost-edge` oprettes automatisk via `initializeCommand`
-- [ ] mongo kan **ikke** nås fra nginx (`docker compose exec nginx getent hosts mongo` giver intet)
-- [ ] nginx starter, selvom platform er stoppet
-- [ ] demo-sitet svarer på `https://p-demo.local`
-- [ ] Opskriften i 5.7 er afprøvet og flyttet til README
-- [ ] [CLAUDE.md](../../CLAUDE.md)s afsnit "Architecture" er opdateret, så det beskriver `stacks/` i stedet for ét compose-projekt
-- [ ] Dine svar på øvelserne i fase 4 står i dette dokument
+- [ ] mongo kan **ikke** nås fra edge (`nslookup mongo` på `polyhost-edge` fejler)
+- [ ] kundens stack har præcis én service på edge, `${STACK_NAME}-web`, og ingen `ports:`
+- [ ] edge har ingen adgang til `frontend/`
+- [ ] edge starter, selvom både platform og site er stoppet
+- [ ] `https://p-marketing.local` virker (det gjorde det ikke før)
+- [ ] `blog`-subsitet svarer på `https://p-blog.local`, og opskriften står i README
+- [ ] [CLAUDE.md](../../CLAUDE.md)s afsnit "Architecture" og README beskriver `stacks/` og `nginx/edge` + `nginx/web` i stedet for ét compose-projekt og én `nginx/`
+- [ ] Dine svar på øvelserne i fase 3 og fase 5 står i dette dokument
