@@ -57,3 +57,19 @@ issue_dev_cert() {
   # mkcert has no intermediate, so the chain is just the leaf.
   cp "$cert_dir/fullchain.pem" "$cert_dir/cert.pem"
 }
+
+# ------------------------------------------------------------------
+# export_dev_ca OUT_DIR
+#
+# Copies mkcert's public root CA (rootCA.pem) to OUT_DIR so the devcontainer
+# can trust it too (.devcontainer/scripts/trust-dev-ca.sh). Never copies
+# rootCA-key.pem: with that key anyone can mint certs your browser trusts.
+# ------------------------------------------------------------------
+export_dev_ca() {
+  local out_dir="${1:?out_dir is required}"
+  local ca_root
+
+  ca_root="$(mkcert -CAROOT)" || return 1
+  mkdir -p "$out_dir"
+  cp "$ca_root/rootCA.pem" "$out_dir/rootCA.pem"
+}

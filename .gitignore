@@ -323,6 +323,8 @@ core.*
 
 # Generated dev certs (see scripts/bootstrap-development.sh)
 development/letsencrypt/live/
+# mkcert's public root CA, exported for the devcontainer's trust store
+/development/mkcert/
 # Rendered from nginx/conf.d/*.conf.template
 nginx/conf.d/10-admin.conf
 nginx/conf.d/50-squidex.conf

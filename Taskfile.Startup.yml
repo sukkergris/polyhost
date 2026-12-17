@@ -5,3 +5,8 @@ tasks:
     desc: Setup development certificates
     cmds:
       - bash ./scripts/bootstrap-development.sh
+
+  trust-ca:
+    desc: (devcontainer) Trust mkcert's root CA so curl to the dev domains works
+    cmds:
+      - bash ./.devcontainer/scripts/trust-dev-ca.sh

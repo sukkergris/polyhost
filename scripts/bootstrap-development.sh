@@ -38,4 +38,7 @@ create_dummy_cert
 create_dev_cert "$ADMIN_DOMAIN" "www.$ADMIN_DOMAIN" "squidex.$ADMIN_DOMAIN" "www.squidex.$ADMIN_DOMAIN"
 create_dev_cert "$MARKETING_DOMAIN" "www.$MARKETING_DOMAIN"
 
+# For the devcontainer's trust store (.devcontainer/scripts/trust-dev-ca.sh).
+export_dev_ca "$PROJECT_ROOT/development/mkcert" || exit 1
+
 process_templates "$PROJECT_ROOT/nginx" "$PROJECT_ROOT/env"

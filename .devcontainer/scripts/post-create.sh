@@ -8,8 +8,11 @@ git config --global --add safe.directory "$PWD"
 mkdir -p "$HOME/.ssh"
 chmod 700 "$HOME/.ssh"
 if ! ssh-keygen -F github.com >/dev/null 2>&1; then
-  ssh-keyscan -t ed25519 github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+  ssh-keyscan -t ed25519 github.com >>"$HOME/.ssh/known_hosts" 2>/dev/null || true
   chmod 644 "$HOME/.ssh/known_hosts" 2>/dev/null || true
 fi
 
 bash "$PWD/.devcontainer/scripts/install-global-npm-tools.sh" || echo "WARNING: npm tools install failed" >&2
+
+# Trust mkcert's root CA so curl to the dev domains works without -k.
+bash "$PWD/.devcontainer/scripts/trust-dev-ca.sh" || echo "WARNING: mkcert root CA not installed (see docs/devcontainer-networking.md)" >&2
