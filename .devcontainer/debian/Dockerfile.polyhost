@@ -4,9 +4,12 @@ FROM isuperman/polyhost-devcontainer:debian-0.0.3
 
 # shfmt formats shell scripts (lib-bash/, scripts/, .devcontainer/); paired with
 # the timonwong.shellcheck extension, which lints but does not format.
+# wl-clipboard gives Neovim a working clipboard through the Wayland socket VS
+# Code forwards; xclip fails because the forwarded X11 socket has no cookie.
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
   iputils-ping \
   shfmt \
+  wl-clipboard \
   && rm -rf /var/lib/apt/lists/*
 USER container-user
