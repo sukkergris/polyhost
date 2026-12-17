@@ -878,7 +878,7 @@ Behandl dette som pejlemærker, ikke som en opskrift. Det er et separat forløb 
   Her gælder `name: ${STACK_NAME}`, så hver kunde kan opdateres for sig. polyhost-server har kun brug for `stacks/site/compose.yml` og en env-fil. Alt andet ligger i image på Docker Hub (fase 7).
 - **Udrulning:** byg og læg image på Docker Hub med `task build:web`, ret `TAG` i kundens env-fil på polyhost-server, og kør `up -d` igen. Rul tilbage ved at sætte den forrige `TAG`. Det er derfor, `TAG` skal være git-commit og ikke `latest`.
 - **Ny kunde i polyhost-server:** et unikt `STACK_NAME`, en app i den fælles Squidex, domæner i edge (server-blokke, certifikater) og domænerne i Squidex' `IDENTITY__ALLOWEDORIGINS`.
-- **Rigtige certifikater:** en `certbot`-container i polyhost-server's edge, der bruger HTTP-01 via den challenge-location, du allerede har, og kører `nginx -s reload` efter fornyelse. Det erstatter det ødelagte [scripts/certs/](../../scripts/certs/) (se README's Known gaps).
+- **Rigtige certifikater:** en `certbot`-container i polyhost-server's edge, der bruger HTTP-01 via den challenge-location, du allerede har, og kører `nginx -s reload` efter fornyelse. Det erstatter det ødelagte `scripts/certs/`, som er slettet (se README's Known gaps).
 - **Ingen porte uden for edge.** I dag udgiver squidex `8376` og mailpit `8125`. Det er fint i dev, men i produktion har kun edge `ports:`.
 - **Mail:** mailpit findes kun i dev. I produktion sender stacks via polyhost-server's mail.
 - **Hemmeligheder:** `env/*.env` er placeholders til dev. Produktions-env-filer hører hjemme uden for repoet.

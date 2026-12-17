@@ -27,7 +27,7 @@ Note on git history: on 2026-08-20 this repo's git history was rewritten with `g
 - **playwright** — build-only service behind the `playwright` compose profile, for browser test automation once tests exist.
 - **frontend/admin**, **frontend/marketing** — two separate frontend apps. Both are currently a single placeholder `index.html` with no build tooling/framework — intentional, see "Project status" above.
 - **lib-bash/** — shared bash function library, one function per file, loaded via [lib-bash/header.sh](lib-bash/header.sh) → [lib-bash/root-loader.sh](lib-bash/root-loader.sh) (finds the repo root via `root-marker`) → [lib-bash/module-loader.sh](lib-bash/module-loader.sh) (`load_module "name"` sources `lib-bash/name.sh`). Populated: `certs/` (`create_dummy_cert` for nginx's catch-all, `issue_dev_cert` which wraps mkcert — used by `bootstrap-development.sh`), `env-substitution.sh` (renders `${VAR}`-style templates against `env/*.env` values — this is the *real* template renderer; don't confuse it with the broken `scripts/initialize-nginx-conf.sh`, see README), `error-handling.sh`, `helpers.sh`, `logging.sh` (`log::info`/`log::ok`/`log::error` etc.), `os-detection.sh`, `utilities.sh`.
-- **scripts/** — general-purpose bash scripts (bootstrap, env init, backup, cert lifecycle, host server install). See "Production/self-hosting scripts" below for the ones that assume infrastructure this template doesn't fully provide yet. This is a *different* directory from `.devcontainer/scripts/` (see next section) — don't conflate the two.
+- **scripts/** — general-purpose bash scripts (bootstrap, env init, backup, dev cert verification, host server install). See "Production/self-hosting scripts" below for the ones that assume infrastructure this template doesn't fully provide yet. This is a *different* directory from `.devcontainer/scripts/` (see next section) — don't conflate the two.
 
 ### Production/self-hosting scripts
 
@@ -35,7 +35,7 @@ Several scripts under `scripts/` are written for a production deployment this te
 
 - [scripts/backup.sh](scripts/backup.sh) and [scripts/preflight-dood.sh](scripts/preflight-dood.sh) assume a production `docker-compose.yml` at the repo root (only `.devcontainer/debian/d-c.yml`, for local dev, exists). Both scripts say so at the top now.
 - [scripts/server-install/](scripts/server-install/) (`server-install.sh`, `host-server-install.sh`, `host-server-replica-install.sh`) is a host-provisioning flow gated on `HOST_ENVIRONMENT` in `env/app.env`, for installing this stack on a bare server.
-- [scripts/certs/](scripts/certs/) (`cert-issue.sh`, `cert-renew.sh`, `cert-verify.sh`) is meant as the production/Let's-Encrypt-proper counterpart to the mkcert dev certs `bootstrap-development.sh` generates, but is currently broken (see README's Known Gaps).
+- There is no production cert script. nginx reads `/etc/letsencrypt/live/<domain>/{fullchain,privkey}.pem` in both dev and prod: in dev that's mkcert certs from `development/letsencrypt/` (checked by `task startup:verify-certs`), on a server it's meant to be certbot's output. Don't reintroduce per-domain `<domain>.crt`/`.key` files or self-signed leaf certs.
 
 Don't assume these are wired up and tested end-to-end — treat them as a starting point for standing up a real deployment, not a verified path.
 

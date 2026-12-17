@@ -117,12 +117,12 @@ This repo is under active development and not internally consistent yet:
   renderer is [lib-bash/env-substitution.sh](lib-bash/env-substitution.sh).
   This script is currently broken; use `bootstrap-development.sh` (which
   calls the real one) instead.
-- [scripts/certs/](scripts/certs/) is broken: `cert-issue.sh` and
-  `cert-renew.sh` call `create_selfsigned_letsencrypt_files` (never existed)
-  and `trust_dev_cert` (removed with the switch to mkcert), and all three
-  look for certs under `letsencrypt/live/` instead of
-  `development/letsencrypt/live/`. Dev certs come from
-  `bootstrap-development.sh`; re-run it to renew them.
+- There is no production cert flow yet (the old, broken `scripts/certs/`
+  was removed). nginx already expects Let's Encrypt's layout
+  (`/etc/letsencrypt/live/<domain>/fullchain.pem` + `privkey.pem`), so a
+  certbot setup can drop in without nginx changes. Dev certs come from
+  `bootstrap-development.sh`; re-run it to renew them, and check them with
+  `task startup:verify-certs`.
 - `nginx/includes/tarpit.conf` and `nginx/includes/security-headers.conf`
   alias suspicious-looking requests to
   `/usr/share/nginx/html/the-forbidden-zone/production.conf` as a decoy —
