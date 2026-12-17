@@ -78,10 +78,10 @@ Bemærk: curl, wget, Python m.fl. bruger system trust store. Node.js gør ikke.
 Der skal du sætte
 `NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/mkcert-dev.crt`.
 
-## Dine egne domæner, fx `iloveyou.test`
+## Dine egne domæner, fx `just-4-fun.test`
 
-Sæt `ADMIN_DOMAIN=iloveyou.test` i `.devcontainer/debian/.env`. Så får nginx
-automatisk aliasserne `iloveyou.test`, `squidex.iloveyou.test` osv. Bagefter
+Sæt `ADMIN_DOMAIN=just-4-fun.test` i `.devcontainer/debian/.env`. Så får nginx
+automatisk aliasserne `just-4-fun.test`, `squidex.just-4-fun.test` osv. Bagefter
 skal du:
 
 - køre `task startup:bootstrap` igen på hosten, så der kommer nye certifikater
@@ -89,6 +89,6 @@ skal du:
 - genskabe nginx-containeren (`docker compose ... up -d nginx`). Aliasser bliver
   kun sat, når en container oprettes, så en genstart er ikke nok.
 
-Herefter virker `curl https://iloveyou.test` og
-`curl https://squidex.iloveyou.test` både fra din devcontainer og fra din host,
+Herefter virker `curl https://just-4-fun.test` og
+`curl https://squidex.just-4-fun.test` både fra din devcontainer og fra din host,
 uden `-k`.
