@@ -68,6 +68,12 @@ som helst; det gør ingenting, hvis CA'en allerede er installeret.
 Kun `rootCA.pem` bliver kopieret. **`rootCA-key.pem` må aldrig forlade
 hosten**, for med den kan man udstede certifikater, som din browser stoler på.
 
+Tjek det hele med `task startup:verify-certs`. Det virker både på hosten og i
+din devcontainer og tjekker for hvert domæne: om filerne findes, udløbsdato,
+SAN, om certifikatet er udstedt af mkcert-CA'en, og om nginx faktisk sender det
+certifikat, der ligger på disken. Efter en ny bootstrap skal nginx reloades:
+`docker exec polyhost-debian-nginx-1 nginx -s reload`.
+
 Bemærk: curl, wget, Python m.fl. bruger system trust store. Node.js gør ikke.
 Der skal du sætte
 `NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/mkcert-dev.crt`.

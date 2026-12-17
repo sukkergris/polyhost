@@ -10,3 +10,8 @@ tasks:
     desc: (devcontainer) Trust mkcert's root CA so curl to the dev domains works
     cmds:
       - bash ./.devcontainer/scripts/trust-dev-ca.sh
+
+  verify-certs:
+    desc: Check dev certs (files, expiry, SANs, mkcert CA, what nginx serves)
+    cmds:
+      - bash ./scripts/verify-dev-cert.sh
