@@ -39,15 +39,23 @@ docker run -d --rm --name lab --network nginx-lab \
   nginx:1.31.0-alpine-slim
 ```
 
+Sæt din devcontainer på lab-netværket, så du kan nå `lab` og `app` ved navn med din egen curl:
+
+```bash
+docker network connect nginx-lab polyhost-debian-dev-1
+```
+
 Læg disse hjælpere i din shell (eller i `~/.zshrc`):
 
 ```bash
-lab-curl()   { docker run --rm --network nginx-lab curlimages/curl -s "$@"; }
+lab-curl()   { curl -s "$@"; }
 lab-reload() { docker exec lab nginx -t && docker exec lab nginx -s reload; }
 lab-logs()   { docker logs --tail 20 lab; }
 ```
 
-Du kan ikke bruge `curl localhost` fra devcontaineren. `localhost` er devcontaineren selv, ikke hosten. `lab-curl` starter i stedet en engangscontainer på samme netværk som `lab`, præcis som `edge-curl` i EdgeAndPlatform-planen.
+Du kan ikke bruge `curl localhost` fra din devcontainer. `localhost` er din devcontainer selv, ikke hosten og ikke `lab`. Navne som `lab` og `app` findes kun i Dockers DNS for containere på det samme netværk. Det er derfor, din devcontainer skal med på `nginx-lab`, præcis som den er med på `internal` i compose. Forbindelsen forsvinder ved en rebuild af din devcontainer. Så kører du bare `docker network connect` igen.
+
+Alternativet er en engangscontainer pr. kald (`docker run --rm --network nginx-lab curlimages/curl ...`). Det virker, men hvert kald tager knap et sekund, og det ødelægger målingerne i trin 9.
 
 **Læg mærke til:** Mount *mapper*, ikke enkelte filer. Mange editorer gemmer ved at skrive en ny fil og omdøbe den. En bind mount af en enkelt fil peger stadig på den gamle fil, så nginx ser aldrig din ændring. Det er en klassisk "men jeg HAR jo rettet den"-fejl.
 
@@ -447,6 +455,8 @@ for i in $(seq 10); do lab-curl -o /dev/null -w '%{http_code} ' http://lab/; don
 
 `trusted=1 bot=1`: kaldet kommer fra Docker-netværket, og user-agent er `curl/...`. Af de ti kald får cirka 3 svaret 200 (ét plus `burst=2`), resten 503. Sæt `limit_req_status 429;` for at få den mere korrekte statuskode.
 
+Det forudsætter, at kaldene kommer hurtigt efter hinanden, som med din egen curl fra trin 0. Med `1r/s` får du et nyt "token" hvert sekund. Tager hvert kald næsten et sekund (fx en engangscontainer pr. kald), når nginx at fylde op mellem kaldene, og næsten alle får 200. Prøv selv: `for i in $(seq 10); do lab-curl -o /dev/null -w '%{http_code} ' http://lab/; sleep 1; done`.
+
 `map` og `geo` bliver først regnet ud, når en variabel bliver brugt. De koster altså intet, hvis de ikke bliver brugt.
 
 </details>
@@ -630,9 +640,21 @@ Så er du klar til [PLAN.EdgeAndPlatform.md](PLAN.EdgeAndPlatform.md).
 ### Ryd op
 
 ```bash
+# Containerne fra labbet
 docker rm -f lab edge app
+
+# Tag din devcontainer af netværket, ellers nægter Docker at slette det
+docker network disconnect nginx-lab polyhost-debian-dev-1
 docker network rm nginx-lab
+
+# Hjælpefunktionerne (og fjern dem fra ~/.zshrc, hvis du lagde dem der)
+unset -f lab-curl lab-reload lab-logs
+
+# Labbets filer (gitignored, så de har aldrig været i git)
+rm -rf development/nginx-lab
 ```
+
+Tjek, at alt er væk: `docker ps -a --filter network=nginx-lab` og `docker network ls | grep nginx-lab` skal ikke give noget.
 
 ---
 
