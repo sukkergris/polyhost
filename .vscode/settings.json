@@ -1,22 +1,10 @@
 {
     "[csharp]": {
-      "editor.defaultFormatter": "csharpier.csharpier-vscode",
-      "editor.formatOnSave": true,
-      "editor.codeActionsOnSave": {
-        "source.organizeImports": "explicit",
-        "source.fixAll": "explicit"
-      }
-    },
-    "cSpell.words": [
-      "avahi",
-      "curle",
-      "deploye",
-      "envsubst",
-      "getent",
-      "mdns",
-      "proxier",
-      "stackens",
-      "theodor",
-      "whitelisten"
-    ]
+        "editor.defaultFormatter": "csharpier.csharpier-vscode",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+            "source.organizeImports": "explicit",
+            "source.fixAll": "explicit"
+        }
+    }
 }

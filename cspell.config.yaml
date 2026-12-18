@@ -1,0 +1,12 @@
+# Spell checking for VS Code (Code Spell Checker + Danish extension).
+language: en,da
+dictionaryDefinitions:
+  - name: project-words
+    path: ./.cspell/project-words.txt
+    addWords: true
+dictionaries:
+  - project-words
+ignoreRegExpList:
+  - "/^\\s*```[\\s\\S]*?^\\s*```/gm" # fenced code blocks
+  - "/`[^`\\n]+`/g"                  # inline code
+  - "/\\b[A-Z][A-Z0-9_]{2,}\\b/g"    # ACRONYMS and ENV_VARS
