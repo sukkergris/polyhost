@@ -23,6 +23,7 @@ services:
       - polyhost-gemini:/home/container-user/.gemini
       - polyhost-cline:/home/container-user/.cline
       - polyhost-aider:/home/container-user/.aider
+      - polyhost-freehand:/home/container-user/.freehand
       - polyhost-zsh-history:/home/container-user/.zsh-history
       - polyhost-gh:/home/container-user/.gh
     networks:
@@ -121,6 +122,8 @@ volumes:
     name: polyhost-debian_polyhost-cline
   polyhost-aider:
     name: polyhost-debian_polyhost-aider
+  polyhost-freehand:
+    name: polyhost-debian_polyhost-freehand
   polyhost-zsh-history:
     name: polyhost-debian_polyhost-zsh-history
   polyhost-gh:

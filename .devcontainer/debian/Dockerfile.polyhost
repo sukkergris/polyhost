@@ -24,4 +24,5 @@ RUN curl -fsSL -o /tmp/freehand-install.sh \
      FREEHAND_INSTALL_SPEC="git+https://github.com/microsoft/FreeHand@${FREEHAND_REF}" \
      sh /tmp/freehand-install.sh \
   && rm /tmp/freehand-install.sh \
-  && command -v freehand
+  && command -v freehand \
+  && mkdir -p "$HOME/.freehand" && chmod 700 "$HOME/.freehand"
