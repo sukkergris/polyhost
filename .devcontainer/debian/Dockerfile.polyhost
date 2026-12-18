@@ -12,4 +12,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   shfmt \
   wl-clipboard \
   && rm -rf /var/lib/apt/lists/*
+
+# FreeHand under container-user (~/.local/bin, already on PATH in the base image).
+# The installer bootstraps uv; UV_NO_MODIFY_PATH keeps it out of the dotfiles.
+# Set FREEHAND_REF to a commit SHA to pin the version.
 USER container-user
+ARG FREEHAND_REF=main
+RUN curl -fsSL -o /tmp/freehand-install.sh \
+      "https://raw.githubusercontent.com/microsoft/FreeHand/${FREEHAND_REF}/install.sh" \
+  && UV_NO_MODIFY_PATH=1 \
+     FREEHAND_INSTALL_SPEC="git+https://github.com/microsoft/FreeHand@${FREEHAND_REF}" \
+     sh /tmp/freehand-install.sh \
+  && rm /tmp/freehand-install.sh \
+  && command -v freehand
