@@ -1,6 +1,6 @@
 # Base image from polyhost-devmachine (task mac:build:devcontainer-base-local).
 # FROM polyhost-devcontainer:debian-local
-FROM isuperman/polyhost-devcontainer:debian-0.0.3
+FROM isuperman/polyhost-devcontainer:debian-0.0.5
 
 # shfmt formats shell scripts (lib-bash/, scripts/, .devcontainer/); paired with
 # the timonwong.shellcheck extension, which lints but does not format.
@@ -19,10 +19,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 USER container-user
 ARG FREEHAND_REF=main
 RUN curl -fsSL -o /tmp/freehand-install.sh \
-      "https://raw.githubusercontent.com/microsoft/FreeHand/${FREEHAND_REF}/install.sh" \
+  "https://raw.githubusercontent.com/microsoft/FreeHand/${FREEHAND_REF}/install.sh" \
   && UV_NO_MODIFY_PATH=1 \
-     FREEHAND_INSTALL_SPEC="git+https://github.com/microsoft/FreeHand@${FREEHAND_REF}" \
-     sh /tmp/freehand-install.sh \
+  FREEHAND_INSTALL_SPEC="git+https://github.com/microsoft/FreeHand@${FREEHAND_REF}" \
+  sh /tmp/freehand-install.sh \
   && rm /tmp/freehand-install.sh \
   && command -v freehand \
   && mkdir -p "$HOME/.freehand" && chmod 700 "$HOME/.freehand"
